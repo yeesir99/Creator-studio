@@ -15,6 +15,17 @@ compatibility: Portable to any agent that can read local files — no external A
 4. Preserve the exact field names, section order, labels, and timing notation from the selected guide.
 5. For a multi-segment short film (hardware limits prevent one long H3 generation), compile from a storyboard contract instead of writing prompts by hand — see “Storyboard-Driven Multi-Segment” below.
 
+## Output Dialect by Workflow
+
+The prompt syntax depends on the actual ComfyUI workflow adapter. Do not mix the native H3 tags and the repository-specific placeholder dialect.
+
+- **Native / HyperFlow H3 workflow**: use the official base-mode three fields (`integrated_multimodal_description`, `overall_soundscape`, `non_diegetic_music`) or the official Ref2VA six sections (`subject_definitions`, `summary`, `retention_analysis`, `detailed_description`, `overall_soundscape`, `non_diegetic_music`). Keep native `<Subject N>`, `<Picture N>`, `<Video N>`, and `<Audio N>` labels consistent with the selected mode.
+- **Repository MiniMaxH3Easy adapter** (`MiniMax_H3_Easy_r2v.json`): flatten the content into one English prompt field and use `__MINIMAX_H3_REF_N__` markers in the exact media upload order. This adapter does not parse the official `<Subject N>` / `<Picture N>` / `<Audio N>` syntax. Do not output both dialects in one prompt.
+- Choose the dialect from the resolved workflow's `sourceFile`, not from a guess based only on the model name. If the workflow is unknown, report that prompt-format compliance is unverified.
+- In both dialects, keep shot actions, camera, dialogue, soundscape and music semantically separated; spoken lines use `<d>...</d>` where supported, and visible on-screen text is preserved verbatim.
+
+The application performs a syntax audit before rendering. The audit can catch missing fields, bad section order, mixed reference tags and placeholder index mismatches; it cannot determine whether the model will obey the prompt visually.
+
 ## Base Modes
 
 - T2VA: build the full audiovisual timeline from text.
