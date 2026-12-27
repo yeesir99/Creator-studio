@@ -12,7 +12,7 @@ test('技能审计脚本能解析运行时与嵌入式技能，并隔离同名�
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ic-skill-audit-'));
   try {
     fs.mkdirSync(path.join(temp, 'director', 'plugin', 'skills', 'director'), { recursive: true });
-    fs.writeFileSync(path.join(temp, 'director', 'SKILL.md'), '---\nname: director\ndescription: Runtime director\n---\n# Runtime\n');
+    fs.writeFileSync(path.join(temp, 'director', 'SKILL.md'), '---\nname: director\ndescription: |\n  Runtime director\n  with a multiline description\n---\n# Runtime\n');
     fs.writeFileSync(path.join(temp, 'director', 'plugin', 'skills', 'director', 'SKILL.md'), '---\nname: director\ndescription: Embedded plugin director\n---\n# Plugin\n');
     const script = path.join(root, 'scripts', 'audit-skills.mjs');
     const result = spawnSync(process.execPath, [script, temp], { encoding: 'utf8' });
