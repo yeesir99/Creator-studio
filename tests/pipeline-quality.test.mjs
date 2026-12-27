@@ -49,3 +49,21 @@ test('已完成且提示词未变化的镜头不重复进入质检待办', () =>
   assert.equal(result.checked, 0);
   assert.equal(result.issues.length, 0);
 });
+
+test('图生视频直接上传参考图时不要求资产 ID', () => {
+  const result = inspectVideoReadiness({
+    shots: [{ id: 'x6', idx: 6, status: 'pending', mode: 'image', reference_image_path: 'shots/ref.png', visual: '参考图中的人物转身', video_prompt: 'A person turns around' }],
+    assets: [],
+    hasFile: (rel) => rel === 'shots/ref.png',
+  });
+  assert.equal(result.issues.length, 0);
+});
+
+test('首尾帧模式必须同时具有首帧与尾帧文件', () => {
+  const result = inspectVideoReadiness({
+    shots: [{ id: 'x7', idx: 7, status: 'pending', mode: 'first_last', first_frame_path: 'frames/first.png', last_frame_path: '', visual: '镜头从室内推进到室外', video_prompt: 'A continuous camera move' }],
+    assets: [],
+    hasFile: (rel) => rel === 'frames/first.png',
+  });
+  assert.ok(result.issues.some((x) => x.code === 'missing-尾帧'));
+});
