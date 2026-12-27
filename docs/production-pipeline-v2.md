@@ -81,6 +81,28 @@ MiniMax H3 可以在没有独立 Qwen3-TTS `voice_ref` 的情况下继续生成�
 
 如果同一批包含 LLM 或资产图阶段，前置预检会允许这些阶段补齐对应内容；但在真正进入视频阶段前会再次执行硬门禁。因此前置阶段未完成，不会以“任务已提交”掩盖数据不完整。
 
+### 4.2 跨镜人物/道具连续性门禁
+
+`lib/agent/continuity-quality.js` 的 `inspectStoryboardContinuity` 对同章镜头按 `idx` 排序。当前镜标记 `transition=continuous` 时，逐项比较上一镜 `exit_state` 与当前镜 `entry_state`：
+
+- 人物：世界位置、屏幕左右位置、朝向、视线目标、姿势、持有道具、服装/年龄变体和在画内/画外状态；
+- 道具：世界/屏幕位置、固定锚点、持有人、手别与物件状态；
+- 场面：180°轴线机位侧与主光方向/颜色/质感；
+- 单镜内部：起幅与落幅状态发生变化时，必须在 `changes` 里写明实体、ID 和动作原因/路径。
+
+声明为连续但状态冲突属于硬错误，在视频预检阶段阻止提交渲染；缺少历史状态或轴线/光线锚点时作为“未验证”警告，不把旧项目直接阻断。转场、时间跳跃、蒙太奇和插入镜头使用显式 `transition`，避免强行把不同空间对齐。状态写入 shots 表的 `continuity` JSON 列，并纳入渲染指纹，因此修改连续性状态会使相关镜头变为待重渲。
+
+**边界**：这是真正可执行的“分镜数据一致性”检查，不是图像理解。它能抓出结构化状态表中人物/物件跨镜位置不一致，却不能证明生成模型输出的视频帧必然遵守提示词；实际画面还需要抽帧/视频视觉验收。
+
+### 4.3 MiniMax H3 提示词格式审计
+
+提示词审计按最终解析出的工作流区分：
+
+- 原生 / HyperFlow：基础模式按 `integrated_multimodal_description → overall_soundscape → non_diegetic_music` 三字段顺序；Ref2VA 按 `subject_definitions → summary → retention_analysis → detailed_description → overall_soundscape → non_diegetic_music` 六段顺序，并检查 I2VA / FL2VA / L2VA 首行对齐语句。
+- `MiniMax_H3_Easy_r2v.json`：这是仓库本地节点适配格式，单段英文提示词使用按媒体上传顺序排列的 `__MINIMAX_H3_REF_N__`，不能混用官方 `<Subject N>` / `<Picture N>` 等标签。
+
+格式检查先以可读 warning 回报，不直接破坏历史提示词兼容；输出是否符合所选工作流的语法会在渲染进度中显示。提示词语法审计不等于画面质量保证。
+
 ### 4.1 统一分镜输入契约 V1
 
 `lib/agent/storyboard-contract.js` 定义版本化输入契约（当前版本 1），由 Agent 的 `set_storyboard` 入口使用：
@@ -90,6 +112,7 @@ MiniMax H3 可以在没有独立 Qwen3-TTS `voice_ref` 的情况下继续生成�
 - ID 必须属于当前项目且分类匹配；重名名称会返回歧义错误，要求改用 ID；
 - 同批重复的章内 `idx` 沿用既有 upsert 语义：按输入顺序写入、后者覆盖前者，并在工具结果中明确提示重复镜号；不会生成重复 DB 行。
 - 模式字段暴露给技能工具；数字人预留模式不会被当作已支持的生产模式。
+- `continuity` 是 V1 的向后兼容可选扩展：新分镜可持久化 `scene_key/transition/entry_state/exit_state/changes`，旧行自动迁移为 `{}`，不会触发全项目重渲染。
 
 外部 HTTP 分镜写入路径仍使用自己的 ID-only patch contract（`lib/core/shot-write.js`），两种入口最终都落到同一 shots 存储结构和 DB 资产分类守卫。后续可把两种入参进一步收敛为一个公共 DTO；当前不是宣称所有外部 harness 都已直接调用同一个 parser。
 
@@ -113,7 +136,7 @@ MiniMax H3 可以在没有独立 Qwen3-TTS `voice_ref` 的情况下继续生成�
 本仓库 CI 对提交执行：
 
 1. `pnpm audit:skills`
-2. `pnpm test`（包含分镜契约、输入指纹纯函数和真实 SQLite 指纹往返测试）
+2. `pnpm test`（包含分镜契约、输入指纹纯函数、连续性漂移样例、H3 提示词格式样例和真实 SQLite 往返测试）
 3. `pnpm build`
 
 在本地也可依次运行这三个命令。ComfyUI、模型工作流和实际生成质量仍需在目标硬件/后端做端到端验证；CI 不会替代真实 GPU 生产压测。
