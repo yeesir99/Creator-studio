@@ -22,7 +22,7 @@ test('get_llm_context returns complete chapter text and consolidated project ass
       idea: 'project premise',
       style: 'cinematic',
       enable_bgm: false,
-      chapters: [{ title: '第1章', novel, script: '第1场\n主角：你好。' }],
+      chapters: [{ title: '第1章', novel, script: chapterScript }],
     });
     const asset = Assets.create(project.id, {
       category: 'character',
@@ -43,7 +43,7 @@ test('get_llm_context returns complete chapter text and consolidated project ass
     const result = JSON.parse(await runTool(ctx, 'get_llm_context', { chapter: '第1章' }));
     assert.equal(result.currentChapter.title, '第1章');
     assert.equal(result.currentChapter.novel, novel, 'consolidated context must not truncate long chapters');
-    assert.equal(result.currentChapter.script, '第1场\n主角：你好。');
+    assert.equal(result.currentChapter.script, chapterScript);
     assert.equal(result.project.auto_script, true);
     assert.equal(result.project.enable_bgm, false);
     assert.equal(result.assets.find((item) => item.id === asset.id).prompt, 'locked canonical prompt');
