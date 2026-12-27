@@ -93,3 +93,11 @@ test('错分类、悬空 ID/名称和同名歧义均返回明确错误，不静�
   assert.ok(result.issues.some((x) => /未找到资产/.test(x)));
   assert.ok(result.issues.some((x) => /不唯一/.test(x)));
 });
+
+test('digital_human reserved mode is not accepted by the current production storyboard contract', () => {
+  const issues = validateStoryboardBatch([{
+    ...validShot,
+    mode: 'digital_human',
+  }], { validModes: validModes.filter((mode) => mode !== 'digital_human') });
+  assert.ok(issues.some((x) => /mode 不合法/.test(x)));
+});
