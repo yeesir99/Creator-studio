@@ -63,6 +63,8 @@ export default function SettingsPage({ onBack, publicMode = false }) {
   const [test, setTest] = useState('');
   const [llmTest, setLlmTest] = useState('');
   const [comfyInfo, setComfyInfo] = useState(null);
+  const [telaTest, setTelaTest] = useState('');
+  const [telaInfo, setTelaInfo] = useState(null);
   const [agents, setAgents] = useState([]);
   const [agentsLoading, setAgentsLoading] = useState(false);
   const [agentsErr, setAgentsErr] = useState('');
@@ -183,6 +185,19 @@ export default function SettingsPage({ onBack, publicMode = false }) {
       setTest(timeLabel() + ' · ' + (r.ok ? '连接成功 · ' + r.system + ' · ' + r.device : '连接失败：' + r.error));
     } catch (e) {
       setTest(timeLabel() + ' · 失败：' + e.message);
+    }
+  }
+
+  async function testTela() {
+    setTelaTest('检测中…');
+    try {
+      const r = await api.post('/api/tela/test', { tela: cfg.tela || {} });
+      setTelaInfo(r);
+      setTelaTest(timeLabel() + ' · ' + (r.ok
+        ? '连接成功' + (r.device ? ' · ' + r.device : '') + ' · ' + (r.modelCount ?? 0) + ' 个模型'
+        : '连接失败：' + r.error));
+    } catch (e) {
+      setTelaTest(timeLabel() + ' · 失败：' + e.message);
     }
   }
 
@@ -799,6 +814,37 @@ export default function SettingsPage({ onBack, publicMode = false }) {
             </Section>
           ) : null}
 
+            <Section icon={Server} title="Tela 原生推理服务" description="独立 MiniMax-H3 C++/CUDA 推理引擎，通过 Tela HTTP API 调用；此配置不改变现有 ComfyUI 工作流执行端。">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Tela 服务地址" hint="默认 http://127.0.0.1:8765；对应运行中的 tela serve --listen 地址。">
+                  <Input
+                    value={cfg.tela?.baseUrl || 'http://127.0.0.1:8765'}
+                    onChange={(e) => setCfg({ ...cfg, tela: { ...(cfg.tela || {}), baseUrl: e.target.value } })}
+                    placeholder="http://127.0.0.1:8765"
+                  />
+                </Field>
+                <Field label="API Key（可选）" hint="对应 TELA_API_KEY / tela serve --api-key-file；密钥只保存在服务端配置。">
+                  <Input
+                    type="password"
+                    value={cfg.tela?.apiKey || ''}
+                    onChange={(e) => setCfg({ ...cfg, tela: { ...(cfg.tela || {}), apiKey: e.target.value } })}
+                    placeholder="未启用 Tela 鉴权时留空"
+                  />
+                </Field>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="secondary" size="md" onClick={testTela}>测试 Tela 连接并读取模型</Button>
+                <TestResult text={telaTest} />
+              </div>
+              {telaInfo?.ok ? (
+                <p className="m-0 text-[11px] leading-relaxed text-[var(--fg-4)]">
+                  已发现 {telaInfo.modelCount} 个模型。模型列表接口：<code className="font-mono">GET /api/tela/models</code>。
+                </p>
+              ) : null}
+              <p className="m-0 text-[11px] leading-relaxed text-[var(--fg-4)]">
+                已提供图片生成、异步视频任务、产物下载和显存释放的服务端代理 API。现有 Agent 工作流仍走 ComfyUI/RunningHub；ComfyUI 节点图到 Tela 参数的逐规格映射尚未启用。
+              </p>
+            </Section>
           {active === 'llm' ? (
             <Section icon={Sparkles} title="LLM · Agent 大脑" description="OpenAI 兼容接口，负责剧本、分镜与提示词">
               <div className="grid gap-3 sm:grid-cols-2">
