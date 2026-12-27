@@ -46,9 +46,9 @@ tela serve --listen 127.0.0.1:8765
 
 ## Agent 流水线调度
 
-将 `tela.provider` 设为 `tela` 后，文生图 `t2i`、单张参考图图生图 `i2i`、以及文生视频 `text` / 图生视频 `image` / 首尾帧 `first_last` / 图片参考 `reference` 模式会调用 Tela 原生 HTTP API。图片编辑通过 multipart 发送本地参考图；视频适配器将本地图片参考编码为 data URL，提交异步任务、轮询状态，并在停止任务时尝试删除远端任务。视频完成后通过 `/v1/videos/:id/content` 下载并写回原有分镜/素材路径。
+将 `tela.provider` 设为 `tela` 后，文生图 `t2i`、单张参考图图生图 `i2i`、以及文生视频 `text` / 图生视频 `image` / 首尾帧 `first_last` / 图片参考 `reference` 模式会调用 Tela 原生 HTTP API。图片编辑通过 multipart 发送本地参考图；视频适配器将本地图片/音频/视频参考编码为 Tela 接受的 data URI `refs[]`，首尾帧使用 `first_frame` / `last_frame`；提交异步任务、轮询状态，并在停止或超时后尝试删除远端任务。视频完成后通过 `/v1/videos/:id/content` 下载并写回原有分镜/素材路径。
 
-Tela 视频适配目前只支持图片参考。带音频或视频参考、数字人、TTS、音乐等任务继续走 ComfyUI / RunningHub；这些任务不会静默丢弃参考素材。ComfyUI 工作流 JSON 不会发送给 Tela。
+Tela 视频参考模式支持图片、音频和视频素材；图生视频与首尾帧模式仅接受图片。数字人、TTS、音乐等任务继续走 ComfyUI / RunningHub；这些任务不会静默丢弃参考素材。ComfyUI 工作流 JSON 不会发送给 Tela。
 
 ## 模拟验证
 
