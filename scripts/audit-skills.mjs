@@ -11,12 +11,12 @@ const problems = [];
 const entries = [];
 
 function parseFrontmatter(text) {
-  const match = /^---\\s*\\r?\\n([\\s\\S]*?)\\r?\\n---(?:\\r?\\n|$)/.exec(text);
+  const match = /^---\s*\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
   if (!match) return null;
   const fields = {};
-  for (const line of match[1].split(/\\r?\\n/)) {
-    const m = /^([A-Za-z][A-Za-z0-9_-]*):\\s*(.*)$/.exec(line);
-    if (m) fields[m[1]] = m[2].trim().replace(/^(['"])(.*)\\1$/, '$2');
+  for (const line of match[1].split(/\r?\n/)) {
+    const m = /^([A-Za-z][A-Za-z0-9_-]*):\s*(.*)$/.exec(line);
+    if (m) fields[m[1]] = m[2].trim().replace(/^(['"])(.*)\1$/, '$2');
   }
   return fields;
 }
