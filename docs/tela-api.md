@@ -9,6 +9,8 @@
 ```json
 {
   "tela": {
+    "provider": "comfyui",
+    "imageModel": "",
     "baseUrl": "http://127.0.0.1:8765",
     "apiKey": "",
     "imageTimeoutMs": 600000,
@@ -40,6 +42,8 @@ tela serve --listen 127.0.0.1:8765
 
 图片和视频请求体沿用 Tela HTTP API 的 JSON 字段；例如图片请求可传 `prompt`、`size`、`seed`、`model`、`response_format`，视频请求可传 `prompt`、`refs`、`frames`、`size`、`seed`、`audio`、`options`。
 
-## 当前边界
+## Agent 流水线调度
 
-这一步先提供 Tela 服务配置、连接检查、模型发现和独立渲染 API 代理。它还没有把现有 ComfyUI workflow JSON 自动转换为 Tela 请求；两者执行模型不同（ComfyUI 是节点图，Tela 是原生 HTTP 参数接口）。在把 Tela 设为 Agent 流水线的可选渲染后端之前，需要逐类映射现有工作流规格、媒体上传、任务取消、输出落盘和失败重试，并补齐 GPU 主机上的端到端测试。
+将 `tela.provider` 设为 `tela` 后，现有 Agent 工作流中的 `t2i`（文生图）会跳过 ComfyUI workflow JSON，改为调用 Tela `/v1/images/generations`。生成结果会归一化为项目内部 image output，并通过既有下载/落盘流程写入项目。`tela.imageModel` 可指定模型 ID，留空则交由 Tela 服务端选择。
+
+当前仅将不带参考素材的 `t2i` 路由到 Tela。`i2i`、视频、TTS、音乐以及带参考素材的工作流仍走原有 ComfyUI / RunningHub 路径；不会将 ComfyUI 节点图或上传文件名直接传给 Tela。图生图/参考图上传、视频任务轮询/取消、失败重试和 GPU 主机端到端测试仍待完成。
