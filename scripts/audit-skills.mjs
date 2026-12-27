@@ -16,10 +16,42 @@ const embedded = [];
 function parseFrontmatter(text) {
   const match = /^---\s*\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
   if (!match) return null;
+  const lines = match[1].split(/\r?\n/);
   const fields = {};
-  for (const line of match[1].split(/\r?\n/)) {
-    const matchLine = /^([A-Za-z][A-Za-z0-9_-]*):\s*(.*)$/.exec(line);
-    if (matchLine) fields[matchLine[1]] = matchLine[2].trim().replace(/^(['"])(.*)\1$/, '$2');
+  for (let i = 0; i < lines.length;) {
+    const entry = /^([A-Za-z][A-Za-z0-9_-]*):(?:[ \t]*(.*))?$/.exec(lines[i]);
+    if (!entry) { i++; continue; }
+    const key = entry[1];
+    const raw = (entry[2] || '').trim();
+    const keyIndent = lines[i].match(/^ */)[0].length;
+    if (/^[|>]/.test(raw)) {
+      const style = raw[0];
+      const strip = raw.endsWith('-');
+      const keep = raw.endsWith('+');
+      let contentIndent = null;
+      const block = [];
+      let j = i + 1;
+      for (; j < lines.length; j++) {
+        const line = lines[j];
+        if (!line.trim()) { block.push(''); continue; }
+        const indent = line.match(/^ */)[0].length;
+        if (indent <= keyIndent) break;
+        if (contentIndent === null) contentIndent = indent;
+        block.push(line.slice(contentIndent));
+      }
+      let value = block.join('\n');
+      if (style === '>') value = value.replace(/([^\n])\n(?=[^\n])/g, '$1 ');
+      if (strip) value = value.replace(/\n+$/, '');
+      else if (keep) value = value.replace(/\n*$/, '\n');
+      else value = value.replace(/\n+$/, '') + (block.length ? '\n' : '');
+      fields[key] = value;
+      i = j;
+      continue;
+    }
+    let value = raw;
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1);
+    fields[key] = value;
+    i++;
   }
   return fields;
 }
