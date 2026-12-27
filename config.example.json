@@ -22,6 +22,8 @@
   "tela": {
     "provider": "comfyui",
     "imageModel": "",
+    "videoModel": "",
+    "videoPollIntervalMs": 3000,
     "baseUrl": "http://127.0.0.1:8765",
     "apiKey": "",
     "imageTimeoutMs": 600000,
