@@ -86,7 +86,7 @@ test('Tela video adapter submits image refs, polls async task and returns downlo
       assert.equal(body.prompt, 'A cinematic tracking shot');
       assert.equal(body.mode, undefined);
       assert.equal(body.refs.length, 1);
-      assert.match(body.refs[0].data, /^data:image\/png;base64,/);
+      assert.match(body.refs[0], /^data:image\/png;base64,/);
       return new Response(JSON.stringify({ id: 'video-123', status: 'queued' }), { status: 202 });
     }
     if (String(url).endsWith('/v1/videos/video-123')) {
@@ -148,10 +148,10 @@ test('Tela first-last mode maps two local images to ordered frames', async () =>
     assert.match(String(url), /\/v1\/videos$/);
     const body = JSON.parse(init.body);
     assert.equal(body.mode, undefined);
-    assert.equal(body.refs.length, 0);
+    assert.equal(body.refs, undefined);
     assert.equal(body.frames, undefined);
-    assert.match(body.frames[0], /^data:image\/png;base64,/);
-    assert.match(body.frames[1], /^data:image\/png;base64,/);
+    assert.match(body.first_frame, /^data:image\/png;base64,/);
+    assert.match(body.last_frame, /^data:image\/png;base64,/);
     return new Response(JSON.stringify({ id: 'frames-job', status: 'completed', video_url: 'https://media.invalid/frames.mp4' }), { status: 202 });
   };
   try {
