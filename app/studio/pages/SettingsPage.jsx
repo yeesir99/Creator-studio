@@ -814,8 +814,22 @@ export default function SettingsPage({ onBack, publicMode = false }) {
             </Section>
           ) : null}
 
-            <Section icon={Server} title="Tela 原生推理服务" description="独立 MiniMax-H3 C++/CUDA 推理引擎，通过 Tela HTTP API 调用；此配置不改变现有 ComfyUI 工作流执行端。">
+            <Section icon={Server} title="Tela 原生推理服务" description="Tela HTTP 推理服务。当前 Agent 流水线已支持将文生图任务路由到 Tela；其他任务仍由 ComfyUI / RunningHub 执行。">
               <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="图片生成执行端" hint="仅影响文生图（t2i）；图生图、视频、TTS 与音乐暂时保留原执行端。">
+                  <Select
+                    value={cfg.tela?.provider || 'comfyui'}
+                    onChange={(v) => setCfg({ ...cfg, tela: { ...(cfg.tela || {}), provider: v } })}
+                    items={[{ value: 'comfyui', label: 'ComfyUI / RunningHub' }, { value: 'tela', label: 'Tela 原生 API' }]}
+                  />
+                </Field>
+                <Field label="Tela 图片模型（可选）" hint="留空时由 Tela 服务端选择模型。">
+                  <Input
+                    value={cfg.tela?.imageModel || ''}
+                    onChange={(e) => setCfg({ ...cfg, tela: { ...(cfg.tela || {}), imageModel: e.target.value } })}
+                    placeholder="模型 ID"
+                  />
+                </Field>
                 <Field label="Tela 服务地址" hint="默认 http://127.0.0.1:8765；对应运行中的 tela serve --listen 地址。">
                   <Input
                     value={cfg.tela?.baseUrl || 'http://127.0.0.1:8765'}
@@ -842,7 +856,7 @@ export default function SettingsPage({ onBack, publicMode = false }) {
                 </p>
               ) : null}
               <p className="m-0 text-[11px] leading-relaxed text-[var(--fg-4)]">
-                已提供图片生成、异步视频任务、产物下载和显存释放的服务端代理 API。现有 Agent 工作流仍走 ComfyUI/RunningHub；ComfyUI 节点图到 Tela 参数的逐规格映射尚未启用。
+                文生图（t2i）可切换为 Tela 原生 API，生成图片会回写到现有素材落盘流程；图生图/参考图、视频、TTS、音乐仍走 ComfyUI / RunningHub。
               </p>
             </Section>
           {active === 'llm' ? (
