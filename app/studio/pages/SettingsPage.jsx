@@ -863,7 +863,7 @@ export default function SettingsPage({ onBack, publicMode = false }) {
                 </p>
               ) : null}
               <p className="m-0 text-[11px] leading-relaxed text-[var(--fg-4)]">
-                文生图（t2i）、单张参考图图生图（i2i）、文生视频、图生视频、首尾帧和图片参考视频可走 Tela；视频异步任务会轮询并回写现有素材路径。带音频/视频参考的任务、TTS 与音乐仍走 ComfyUI / RunningHub。
+                文生图（t2i）、图生图（i2i）、文生/图生/首尾帧及图片、音频、视频多模态参考视频可走 Tela；视频异步任务会轮询并回写现有素材路径。数字人、TTS 与音乐仍走 ComfyUI / RunningHub。
               </p>
             </Section>
           {active === 'llm' ? (
