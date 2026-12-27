@@ -46,7 +46,7 @@ export async function PUT(req) {
     const activeQueue = Queue.running().length + Queue.waiting().length;
     if (activeJobs || activeQueue) {
       return NextResponse.json({
-        error: '当前还有 ' + activeJobs + ' 个运行中任务、' + activeQueue + ' 个排队条目。切换执行端会混用本地与云端，请先停止任务或等完成后再切换。',
+        error: '当前还有 ' + activeJobs + ' 个运行中任务、' + activeQueue + ' 个排队条目。切换执行端会混用不同推理服务，请先停止任务或等完成后再切换。',
         code: 'PROVIDER_BUSY',
       }, { status: 409 });
     }
