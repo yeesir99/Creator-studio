@@ -74,3 +74,12 @@ test('渲染产物必须具备有效视频流、尺寸与时长', () => {
   });
   assert.throws(() => assertRenderedVideoInfo({ width: 0, height: 1080, duration: 0 }), (error) => error.code === 'RENDER_OUTPUT_INVALID' && error.issues.length === 2);
 });
+
+test('首尾帧模式允许提示词和文字画面描述为空，但需要两张可读图片', () => {
+  const result = inspectVideoReadiness({
+    shots: [{ id: 'x8', idx: 8, status: 'pending', mode: 'first_last', first_frame_path: 'frames/first.png', last_frame_path: 'frames/last.png', visual: '', video_prompt: '' }],
+    assets: [],
+    hasFile: (rel) => rel === 'frames/first.png' || rel === 'frames/last.png',
+  });
+  assert.equal(result.issues.length, 0);
+});
