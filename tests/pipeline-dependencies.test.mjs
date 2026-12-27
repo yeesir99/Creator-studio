@@ -35,8 +35,8 @@ function renderedShot(source = shot, sourceAssets = assets, sourceProject = proj
 }
 
 test('相同输入得到稳定的 SHA-256 分镜指纹', () => {
-  const a = shotRenderFingerprint(shot, assets, project);
-  const b = shotRenderFingerprint(shot, [...assets].reverse(), project);
+  const a = shotRenderFingerprint(shot, assets, project, cfg);
+  const b = shotRenderFingerprint(shot, [...assets].reverse(), project, cfg);
   assert.equal(a, b);
   assert.match(a, /^[a-f0-9]{64}$/);
 });
@@ -57,14 +57,14 @@ test('不相关素材变更不会让未引用它的镜头重新生成', () => {
     id: 'unrelated', category: 'prop', name: '其他道具',
     image_path: 'assets/other.png', status: 'done', updated_at: 99,
   }];
-  assert.equal(isShotRenderStale(done, changedAssets, project), false);
+  assert.equal(isShotRenderStale(done, changedAssets, project, cfg), false);
 });
 
 test('镜头提示词、时长或项目视觉规范变化会使当前渲染失效', () => {
   const done = renderedShot();
-  assert.equal(isShotRenderStale(done, assets, project), false);
+  assert.equal(isShotRenderStale(done, assets, project, cfg), false);
   assert.equal(isShotRenderStale(done, assets, { ...project, style: '赛璐璐动画' }, cfg), true);
-  assert.equal(isShotRenderStale(done, assets, project), false);
+  assert.equal(isShotRenderStale(done, assets, project, cfg), false);
   assert.equal(isShotRenderStale(done, assets, project), false);
   assert.equal(isShotRenderStale({ ...done, duration: 8 }, assets, project, cfg), true);
   assert.equal(isShotRenderStale({ ...done, video_prompt: 'Changed prompt' }, assets, project, cfg), true);
@@ -90,6 +90,8 @@ test('空 mode 且没有媒体绑定的旧分镜按文生视频处理', () => {
   assert.equal(resolveShotInputMode({ mode: '', visual: '雨夜街道', video_prompt: 'A rainy street' }), 'text');
   assert.equal(resolveShotInputMode({ visual: '雨夜街道', character_ids: ['c1'] }), 'auto');
   assert.equal(resolveShotInputMode({ visual: '雨夜街道', audio_ids: ['a1'] }), 'auto');
+  assert.equal(resolveShotInputMode({ reference_image_path: 'uploads/ref.png' }), 'image');
+  assert.equal(resolveShotInputMode({ first_frame_path: 'uploads/first.png', last_frame_path: 'uploads/last.png' }), 'first_last');
   assert.equal(resolveShotInputMode({ mode: 'first_last' }), 'first_last');
 });
 
