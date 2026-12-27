@@ -971,10 +971,17 @@ test('collectSkillReferences：递归读取 references 子目录，忽略非 md/
   }
 });
 
-test('parseFrontmatter: description: > 折叠块只取到 >，单行描述正常', () => {
-  const folded = parseFrontmatter('---\nname: x\ndescription: >\n  多行描述内容\n---\nbody');
-  assert.equal(folded.name, 'x');
-  assert.equal(folded.description, '>'); // 折叠多行无法被单行解析器识别，需安装前规范化
+test('parseFrontmatter: 正确解析 literal/folded YAML description block', () => {
+  const literal = parseFrontmatter('---\nname: literal\ndescription: |\n  第一行\n  第二行\n\n  第四行\n---\nbody');
+  assert.equal(literal.name, 'literal');
+  assert.equal(literal.description, '第一行\n第二行\n\n第四行\n');
+
+  const folded = parseFrontmatter('---\nname: folded\ndescription: >\n  第一行\n  第二行\n\n  第三行\n---\nbody');
+  assert.equal(folded.description, '第一行 第二行\n\n第三行\n');
+
+  const stripped = parseFrontmatter('---\nname: stripped\ndescription: >-\n  多行\n  描述\n---\nbody');
+  assert.equal(stripped.description, '多行 描述');
+
   const single = parseFrontmatter('---\nname: y\ndescription: 单行中文描述\n---\nbody');
   assert.equal(single.description, '单行中文描述');
 });
