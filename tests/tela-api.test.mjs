@@ -134,7 +134,7 @@ test('Tela video adapter cancels remote task when caller aborts', async () => {
 test('Tela video adapter rejects audio/video refs rather than silently dropping them', async () => {
   await assert.rejects(() => generateTelaVideoTask({}, {
     mode: 'reference', positive_prompt: 'scene', references: [{ type: 'audio', filename: '/tmp/voice.wav' }],
-  }), /仅支持图片参考/);
+  }), /参考素材不存在/);
 });
 
 
