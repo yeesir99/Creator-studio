@@ -22,19 +22,24 @@ test('render-enabled sessions retain the complete tool registry', () => {
   assert.equal(filterStageToolDefinitions(definitions, { renderDisabled: false, renderTools: new Set(['generate_asset_image']) }), definitions);
 });
 
-test('pipeline skills follow configured order, fall back to node defaults, and deduplicate', () => {
+test('pipeline skills follow explicit config order, preserve empty nodes, and deduplicate', () => {
   const nodeMap = {
     script: { label: '剧本', defaultSkills: ['script-default', 'shared'] },
     storyboard: { label: '分镜', defaultSkills: ['storyboard-default', 'shared'] },
+    video_prompt: { label: '视频提示词', defaultSkills: ['video-default'] },
   };
   const selected = resolveConfiguredPipelineSkills({
-    nodes: { script: { skills: ['custom-script', 'shared'] }, storyboard: { fallback: false } },
-  }, ['script', 'storyboard'], nodeMap);
+    nodes: {
+      script: { skills: ['custom-script', 'shared'] },
+      storyboard: { skills: [], fallback: false },
+    },
+  }, ['script', 'storyboard', 'video_prompt'], nodeMap);
   assert.deepEqual(selected.byNode, [
     { id: 'script', label: '剧本', names: ['custom-script', 'shared'] },
-    { id: 'storyboard', label: '分镜', names: ['storyboard-default', 'shared'] },
+    { id: 'storyboard', label: '分镜', names: [] },
+    { id: 'video_prompt', label: '视频提示词', names: [] },
   ]);
-  assert.deepEqual(selected.names, ['custom-script', 'shared', 'storyboard-default']);
+  assert.deepEqual(selected.names, ['custom-script', 'shared']);
 });
 
 test('LLM metrics separate tool time from non-tool time and sort slow tools', () => {
