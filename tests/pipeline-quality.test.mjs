@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { inspectVideoReadiness, assertVideoReadiness } from '../lib/agent/pipeline-quality.js';
+
+const assets = [
+  { id: 'c1', category: 'character', name: '主角', image_path: 'assets/c1.png', status: 'done' },
+  { id: 's1', category: 'scene', name: '客厅', image_path: 'assets/s1.png', status: 'done' },
+];
+
+test('参考图模式需要画面描述、提示词和有效视觉资产', () => {
+  const result = inspectVideoReadiness({
+    shots: [{ id: 'x1', idx: 1, status: 'pending', mode: 'reference', visual: '主角走进客厅', video_prompt: 'A cinematic shot', duration: 5, character_ids: ['c1'], scene_ids: ['s1'] }],
+    assets,
+    hasFile: () => true,
+  });
+  assert.equal(result.issues.length, 0);
+  assert.equal(result.checked, 1);
+  assert.equal(result.passed, true);
+});
+
+test('纯文生视频不强制绑定图片资产', () => {
+  const result = inspectVideoReadiness({
+    shots: [{ id: 'x2', idx: 2, status: 'pending', mode: 'text', visual: '雨夜街道', video_prompt: 'Rainy street at night', duration: 5 }],
+    assets: [],
+  });
+  assert.equal(result.issues.length, 0);
+});
+
+test('悬空素材 ID 和不存在的素材文件会阻止开跑', () => {
+  const result = inspectVideoReadiness({
+    shots: [{ id: 'x3', idx: 3, status: 'pending', mode: 'reference', visual: '主角', video_prompt: 'A shot', character_ids: ['missing'] }],
+    assets,
+    hasFile: () => false,
+  });
+  assert.ok(result.issues.some((x) => x.code === 'unresolved-character_ids'));
+  assert.ok(result.issues.some((x) => x.code === 'missing-visual-reference'));
+});
+
+test('缺失提示词、visual 和非法时长会汇总为可读门禁错误', () => {
+  assert.throws(() => assertVideoReadiness({
+    shots: [{ id: 'x4', idx: 4, status: 'pending', mode: 'text', visual: '', video_prompt: '', duration: 30 }],
+  }), (error) => error.code === 'PIPELINE_QC_FAILED' && error.issues.length === 3);
+});
+
+test('已完成且提示词未变化的镜头不重复进入质检待办', () => {
+  const result = inspectVideoReadiness({
+    shots: [{ id: 'x5', idx: 5, status: 'done', video_prompt: 'same', video_prompt_used: 'same' }],
+  });
+  assert.equal(result.checked, 0);
+  assert.equal(result.issues.length, 0);
+});
