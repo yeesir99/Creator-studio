@@ -816,7 +816,7 @@ export default function SettingsPage({ onBack, publicMode = false }) {
 
             <Section icon={Server} title="Tela 原生推理服务" description="Tela HTTP 推理服务。Agent 可将文生图、图生图和支持的图片参考视频模式路由到 Tela；不支持的任务保留原执行端。">
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="图片生成执行端" hint="影响已适配的文生图、单图图生图，以及文生/图生/首尾帧/图片参考视频；音视频参考、TTS、音乐仍走 ComfyUI。">
+                <Field label="已适配任务执行端" hint="影响已适配的文生图、单图图生图，以及文生/图生/首尾帧/图片参考视频；音视频参考、TTS、音乐仍走 ComfyUI。">
                   <Select
                     value={cfg.tela?.provider || 'comfyui'}
                     onChange={(v) => setCfg({ ...cfg, tela: { ...(cfg.tela || {}), provider: v } })}
