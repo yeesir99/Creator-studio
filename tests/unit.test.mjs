@@ -656,7 +656,7 @@ test('运行日志：完整日志按「目标任务 id」取，不随 jobs 数�
   assert.ok(!/\}, \[projectId, jobs\]\)/.test(ct), '不该再把 jobs 数组当完整日志的依赖');
   assert.ok(/logSeqRef\.current/.test(ct), '需要 seq 丢弃过期响应（换任务时旧响应可能后到并覆盖新内容）');
   assert.ok(/if \(!logLive\) return undefined;/.test(ct), '任务已结束就不必再轮询日志文件');
-  assert.ok(/setLogTick\(\(t\) => t \+ 1\); onRefresh\(\)/.test(ct), '「刷新」按钮要能立刻重取完整日志');
+  assert.ok(/setLogTick\(\(t\) => t \+ 1\)/.test(ct) && /onRefresh && onRefresh\(\)/.test(ct), '「刷新」按钮要能立刻重取完整日志');
 });
 
 test('分镜素材选择器：变体只列、只绑本镜角色的服装/年龄（源码守卫）', () => {
@@ -1730,7 +1730,7 @@ test('资产图阶段：批量出图排在换装/年龄兜底之前（兜底是�
 });
 
 test('任务列表：运行中的行内任务（llm/export）不渲染「删除」（后端明确 409，按钮必然报错）', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'app', 'studio', 'pages', 'ProjectWorkspace.jsx'), 'utf8');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'app', 'studio', 'components', 'TaskDrawer.jsx'), 'utf8');
   assert.ok(/const canRemove = !readOnly && !\(j\.status === 'running' && !CANCELLABLE\.has\(j\.type\)\)/.test(src), '删除按钮必须排除后端拒绝删除的运行中行内任务');
   assert.ok(/\{canRemove \? \(/.test(src) && /onClick=\{\(\) => onRemove\(j\.id\)\}/.test(src), '删除记录动作必须受 canRemove 控制');
 });
