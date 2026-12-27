@@ -140,3 +140,42 @@ test('digital_human 与未知模式都不能通过视频生产质量门禁', () 
     assert.ok(result.issues.some((x) => x.code === 'unsupported-mode'), mode);
   }
 });
+
+test('视频预检阻止连续镜头人物或道具起幅与上一镜落幅漂移', () => {
+  const state = (screenPos, propAnchor) => ({
+    characters: {
+      c1: { world_pos: 'west side of table', screen_pos: screenPos, facing: 'screen-right', view_target: 'c2', held_props: ['p1'], presence: 'in-frame' },
+      c2: { world_pos: 'east side of table', screen_pos: 'screen-right', facing: 'screen-left', view_target: 'c1', held_props: [], presence: 'in-frame' },
+    },
+    props: { p1: { anchor: propAnchor, holder: 'c1', hand: 'right', state: 'held' } },
+    axis: { line: 'c1-c2', camera_side: 'south' },
+    lighting: { direction: 'camera-left', color: 'warm', quality: 'soft' },
+  });
+  const first = state('screen-left', 'center of table');
+  const drifted = state('screen-right', 'near the window');
+  const continuity = (transition, entry, exit) => ({
+    scene_key: 'tea-house',
+    transition,
+    entry_state: entry,
+    exit_state: exit,
+    changes: [],
+  });
+  const result = inspectVideoReadiness({
+    shots: [
+      { id: 's1', idx: 1, chapter: '第1章', scene_name: '茶馆', mode: 'text', visual: 'Two people talk', video_prompt: 'A dialogue scene', duration: 5, continuity: continuity('new_scene', first, first) },
+      { id: 's2', idx: 2, chapter: '第1章', scene_name: '茶馆', mode: 'text', visual: 'Two people continue talking', video_prompt: 'A continuous dialogue scene', duration: 5, continuity: continuity('continuous', drifted, drifted) },
+    ],
+  });
+  assert.equal(result.continuity.comparisons, 1);
+  assert.ok(result.issues.some((issue) => issue.code === 'continuity-drift' && issue.message.includes('c1')));
+  assert.ok(result.issues.some((issue) => issue.code === 'continuity-drift' && issue.message.includes('p1')));
+});
+
+test('旧分镜无 continuity 状态时只给未验证警告，不误判通过覆盖率', () => {
+  const result = inspectVideoReadiness({
+    shots: [{ id: 'legacy', idx: 1, chapter: '第1章', status: 'pending', mode: 'text', visual: 'A room', video_prompt: 'A room', duration: 5 }],
+  });
+  assert.equal(result.passed, true);
+  assert.equal(result.continuity.declaredShots, 0);
+  assert.equal(result.warnings[0].code, 'continuity-not-declared');
+});
