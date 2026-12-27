@@ -165,3 +165,26 @@ test('官方格式不能夹带本地 Easy 工作流占位符', () => {
   ].join('\n\n');
   assert.ok(inspectH3PromptFormat(prompt, { profile: 'official', mode: 't2va' }).issues.some((issue) => issue.code === 'adapter-marker-in-official-prompt'));
 });
+
+test('原生 Ref2VA 引用标签按类型分别从 1 连续编号', () => {
+  const prompt = [
+    'subject_definitions: <Subject 1> is the woman; <Subject 2> is the man.',
+    'summary: A woman and a man meet.',
+    'retention_analysis: Preserve <Subject 1> from <Picture 1> and <Subject 2> from <Picture 2>.',
+    'detailed_description: [Shot 1] <Subject 1> turns to <Subject 2>.',
+    'overall_soundscape: Room tone.',
+    'non_diegetic_music: N/A',
+  ].join('\n\n');
+  assert.equal(inspectH3PromptFormat(prompt, { profile: 'official', mode: 'ref2va' }).issues.length, 0);
+  const gap = prompt.replace('<Picture 2>', '<Picture 3>');
+  assert.ok(inspectH3PromptFormat(gap, { profile: 'official', mode: 'ref2va' }).issues.some((issue) => issue.code === 'reference-label-sequence'));
+});
+
+test('已声明 continuity 却遗漏引用人物/道具状态锚点时报告无法验证', () => {
+  const state = snapshot();
+  const result = inspectStoryboardContinuity([
+    { ...shot(1, continuity({ entry: state, exit: state })), character_ids: ['c1', 'c-missing'], prop_ids: ['p1', 'p-missing'] },
+  ]);
+  assert.ok(result.issues.some((issue) => issue.code === 'continuity-binding-missing' && issue.message.includes('c-missing')));
+  assert.ok(result.issues.some((issue) => issue.code === 'continuity-binding-missing' && issue.message.includes('p-missing')));
+});
