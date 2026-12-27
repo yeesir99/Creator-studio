@@ -18,7 +18,8 @@
     "install:ic-writer": "node scripts/install-writer-skill.mjs",
     "install:short-drama-packs": "node scripts/install-short-drama-packs.mjs",
     "test": "node --test --test-force-exit \"tests/*.test.mjs\"",
-    "docker:migrate": "node scripts/docker-migrate.mjs"
+    "docker:migrate": "node scripts/docker-migrate.mjs",
+    "audit:skills": "node scripts/audit-skills.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "0.94.0",
