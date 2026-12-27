@@ -78,3 +78,9 @@ test('失败或未完成分镜仍然是待生成任务', () => {
   assert.equal(isShotRenderStale({ ...shot, status: 'failed' }, assets, project), true);
   assert.equal(isShotRenderStale({ ...shot, status: 'pending' }, assets, project), true);
 });
+
+test('不影响生成结果的数据库更新时间不会单独触发重渲染', () => {
+  const done = renderedShot();
+  const touchedAssets = assets.map((asset) => ({ ...asset, updated_at: (asset.updated_at || 0) + 1 }));
+  assert.equal(isShotRenderStale(done, touchedAssets, project), false);
+});
