@@ -625,7 +625,7 @@ test('参考图白名单：前端选择器与后端校验共用一份（含无 M
   const route = fs.readFileSync(path.join(__dirname, '..', 'app', 'api', 'projects', '[id]', 'references', 'route.js'), 'utf8');
   assert.ok(/REFERENCE_IMAGE_EXTS/.test(route) && /REFERENCE_IMAGE_MAX_BYTES/.test(route), '路由必须用共享白名单/上限');
   assert.ok(!/const IMAGE_EXTS = new Set\(\['/.test(route), '路由不该再自带一份扩展名白名单');
-  const picker = fs.readFileSync(path.join(__dirname, '..', 'app', 'pages', 'ReferencePicker.jsx'), 'utf8');
+  const picker = fs.readFileSync(path.join(__dirname, '..', 'app', 'studio', 'components', 'ReferencePicker.jsx'), 'utf8');
   assert.ok(/isReferenceImageName\(file\.name\)/.test(picker), '选择器必须与后端同口径判定');
   assert.ok(!/file\.type\.startsWith\('image\/'\)/.test(picker), '选择器不该再按 MIME 前缀过滤（无 type 的合法 png 会被静默丢掉）');
 });
@@ -639,17 +639,17 @@ test('技能扫描：目录已删除的技能行必须被清掉（scanSkills 不
 });
 
 test('设置页：配置拉取失败不能永久停在「配置加载中…」（源码守卫）', () => {
-  const sp = fs.readFileSync(path.join(__dirname, '..', 'app', 'pages', 'SettingsPage.jsx'), 'utf8');
+  const sp = fs.readFileSync(path.join(__dirname, '..', 'app', 'studio', 'pages', 'SettingsPage.jsx'), 'utf8');
   // 原先只 catch 弹一次 toast：cfg 一直是 null → 页面永远停在加载态、也没有「返回」按钮，
   // 用户既看不到原因也退不出去（只能刷浏览器）。
   assert.ok(/setLoadErr\(e\.message/.test(sp), '拉取配置失败要把原因记下来');
-  assert.ok(/配置加载失败：\{loadErr\}/.test(sp), '失败态要把原因显示出来');
-  assert.ok(/onPress=\{loadConfig\}>重试/.test(sp), '失败态要有「重试」');
-  assert.ok(/onPress=\{onBack\}>返回/.test(sp), '失败态要有「返回」出口');
+  assert.ok(/title="配置加载失败"/.test(sp) && /description=\{loadErr\}/.test(sp), '失败态要把原因显示出来');
+  assert.ok(/onClick=\{loadConfig\}/.test(sp) && /重试/.test(sp), '失败态要有「重试」');
+  assert.ok(/onClick=\{onBack\}/.test(sp) && /返回/.test(sp), '失败态要有「返回」出口');
 });
 
 test('运行日志：完整日志按「目标任务 id」取，不随 jobs 数组引用反复重取（源码守卫）', () => {
-  const ct = fs.readFileSync(path.join(__dirname, '..', 'app', 'pages', 'ConsoleTab.jsx'), 'utf8');
+  const ct = fs.readFileSync(path.join(__dirname, '..', 'app', 'studio', 'pages', 'LogsPage.jsx'), 'utf8');
   // jobs 每次 loadProject 都是新数组（运行中 2.5s 一次 + 每条 WS 消息），当依赖会让
   // 完整日志（后端 readFileSync 整个文件）被反复重取；依赖换成目标任务 id + 固定低频轮询。
   assert.ok(/\[projectId, logJobId, logLive, logTick\]/.test(ct), '依赖必须是目标任务 id，而不是整个 jobs 数组');
@@ -660,7 +660,7 @@ test('运行日志：完整日志按「目标任务 id」取，不随 jobs 数�
 });
 
 test('分镜素材选择器：变体只列、只绑本镜角色的服装/年龄（源码守卫）', () => {
-  const p = fs.readFileSync(path.join(__dirname, '..', 'app', 'pages', 'ShotMaterialPicker.jsx'), 'utf8');
+  const p = fs.readFileSync(path.join(__dirname, '..', 'app', 'studio', 'components', 'MaterialPicker.jsx'), 'utf8');
   // 变体只在「所属角色也在本镜」时才生效（refs.js 按 parent_id 替换该角色的参考图），
   // 原先本镜没有角色时把「所属角色」回退成全部角色 → 能建/选到本镜根本用不上的变体。
   assert.ok(/const parentChoices = shotChars;/.test(p), '「所属角色」只能是本镜已绑定的角色');
@@ -678,7 +678,7 @@ test('参考图上传/编辑不能建变体：服装/年龄必须挂在角色下
   assert.ok(/body\.category !== undefined && isVariantAssetCategory\(category\)/.test(patch), 'PATCH 显式把分类改成变体必须 400');
   assert.ok(/BAD_VARIANT_PARENT/.test(patch), 'db 守卫的领域错误码必须翻成 400，不能漏成 500');
   assert.ok(/assetNow\.category === category \|\| isVariantAssetCategory\(category\)\) \? \{ description \}/.test(patch), '分类没变（或是变体分类）时不要把 category 传给 Assets.update，否则存量无父变体连改描述都被拒');
-  const picker = fs.readFileSync(path.join(__dirname, '..', 'app', 'pages', 'ReferencePicker.jsx'), 'utf8');
+  const picker = fs.readFileSync(path.join(__dirname, '..', 'app', 'studio', 'components', 'ReferencePicker.jsx'), 'utf8');
   assert.ok(/isVariantAssetCategory/.test(picker) && /libCategoryOptions/.test(picker), '前端不该给出「导入素材库 + 服装/年龄」这个必然被拒的选项');
 });
 
@@ -697,20 +697,20 @@ test('server：/ws 的客户端畸形帧不能让整个进程退出（源码守�
 });
 
 test('界面小修：分镜空态按筛选结果、章节游标记 id、参考图上传按条摘除（源码守卫）', () => {
-  const shots = fs.readFileSync(path.join(__dirname, '..', 'app', 'pages', 'ShotsTab.jsx'), 'utf8');
-  assert.ok(/!shown\.length && <p/.test(shots), '分镜空态必须按筛选后的 shown 判断');
-  assert.ok(!/!shots\.length &&/.test(shots), '不该再用未筛选的 shots.length 判空态（按章筛选时会永远不提示）');
-  const pv = fs.readFileSync(path.join(__dirname, '..', 'app', 'pages', 'ProjectView.jsx'), 'utf8');
+  const shots = fs.readFileSync(path.join(__dirname, '..', 'app', 'studio', 'pages', 'ShotsPage.jsx'), 'utf8');
+  assert.ok(/: shown\.length \? \(/.test(shots), '分镜列表必须按筛选后的 shown.length 决定渲染，不能使用全量 shots');
+  assert.ok(!/: shots\.length \?/.test(shots), '不该用未筛选的 shots.length 判空态（按章筛选时会错判）');
+  const pv = fs.readFileSync(path.join(__dirname, '..', 'app', 'studio', 'pages', 'ProjectWorkspace.jsx'), 'utf8');
   assert.ok(/const \[cursorId, setCursorId\]/.test(pv), '章节游标必须记 id');
   assert.ok(!/setCursor\(/.test(pv), '不能再存章节下标（排序/删除后会指向别的章节）');
-  assert.ok(/setCursorId\(\(x\) => \(c\.some\(\(ch\) => ch\.id === x\)/.test(pv), '章节列表变化后要按 id 保持选中、否则退回第一章');
-  assert.ok(/<SelectItem key=\{c\.id\}>/.test(pv), '章节下拉的 key 应该是章节 id');
-  const cv = fs.readFileSync(path.join(__dirname, '..', 'app', 'pages', 'ChaptersView.jsx'), 'utf8');
+  assert.ok(/setCursorId\(\(x\) => \{/.test(pv) && /c\.some\(\(ch\) => ch\.id === x\)/.test(pv), '章节列表变化后要按 id 保持选中、否则重新定位');
+  assert.ok(/cursorId=\{cursorId\} onCursorChange=\{setCursorId\}/.test(pv), '分镜页必须接收并更新章节 ID 游标');
+  const cv = fs.readFileSync(path.join(__dirname, '..', 'app', 'studio', 'pages', 'ChaptersPage.jsx'), 'utf8');
   assert.ok(/setRefs\(\(prev\) => prev\.filter\(\(x\) => x\.key !== it\.key\)\)/.test(cv), '上传成功的参考图要立刻从待上传列表摘掉（否则重试会重复上传）');
 });
 
 test('背景音乐：只提交任务就不能宣称「已合成」；全部章节失败要让任务失败（源码守卫）', () => {
-  const mt = fs.readFileSync(path.join(__dirname, '..', 'app', 'pages', 'MusicTab.jsx'), 'utf8');
+  const mt = fs.readFileSync(path.join(__dirname, '..', 'app', 'studio', 'pages', 'MusicPage.jsx'), 'utf8');
   assert.ok(!/已应用背景音乐并重新合成成片/.test(mt), 'apply 只是提交后台任务，不能宣称已经重新合成完成');
   assert.ok(/已提交背景音乐应用/.test(mt), 'apply 的成功提示必须说明「已提交」并把进度指向运行日志');
   assert.ok(!/setDetailAsset/.test(mt), '详情弹窗不能存整个对象快照（轮询/生成写回的新状态反映不到弹窗）');
@@ -791,7 +791,7 @@ test('短名串扰：音色归属与分镜面板都走 nameMatches（源码守�
   const refs = fs.readFileSync(path.join(__dirname, '..', 'lib', 'core', 'refs.js'), 'utf8');
   assert.ok(/nameMatches\(s, c\.name\)/.test(refs), 'refs.js 的说话人判定必须用 nameMatches');
   assert.ok(!/includes\(c\.name\)/.test(refs), 'refs.js 不应再用 includes 双向包含匹配');
-  const shots = fs.readFileSync(path.join(__dirname, '..', 'app', 'pages', 'ShotsTab.jsx'), 'utf8');
+  const shots = fs.readFileSync(path.join(__dirname, '..', 'app', 'studio', 'pages', 'ShotsPage.jsx'), 'utf8');
   assert.ok(/nameMatches\(sp, c\.name\)/.test(shots), 'ShotsTab 的说话角色判定必须与后端同口径');
   assert.ok(!/includes\(c\.name\)/.test(shots), 'ShotsTab 不应再用 includes 双向包含匹配');
 });
@@ -816,15 +816,15 @@ test('textMentions: 短名不被同场更长角色名吞掉（换装/年龄变�
 });
 
 test('提交生成：失败必须抛给调用方（不再吞错后照弹「已提交」）+ 分阶段加载失败要可见', () => {
-  const pv = fs.readFileSync(path.join(__dirname, '..', 'app', 'pages', 'ProjectView.jsx'), 'utf8');
+  const pv = fs.readFileSync(path.join(__dirname, '..', 'app', 'studio', 'pages', 'ProjectWorkspace.jsx'), 'utf8');
   assert.ok(/await api\.post\('\/api\/projects\/' \+ id \+ '\/run'/.test(pv), 'run 仍要提交 /run');
   // run 的函数体里不能有 catch：一旦吞掉失败，调用方拿不到信号就会照弹「已提交…生成」
   const runBody = pv.slice(pv.indexOf('async function run(chapter)'), pv.indexOf('async function stop('));
   assert.ok(runBody.length > 0 && !/catch/.test(runBody), 'ProjectView.run 不该吞掉 /run 的失败（调用方会照弹「已提交…生成」）');
-  const cv = fs.readFileSync(path.join(__dirname, '..', 'app', 'pages', 'ChaptersView.jsx'), 'utf8');
+  const cv = fs.readFileSync(path.join(__dirname, '..', 'app', 'studio', 'pages', 'ChaptersPage.jsx'), 'utf8');
   assert.ok(/await onRun\(title\)/.test(cv), '章节卡片的「生成」必须走带 catch 的 submitRun');
   assert.ok(!/onRun\(c\.title\)/.test(cv), '不该再有裸 onRun(c.title) 的入口（错误会变成未处理拒绝、点了没反应）');
-  const co = fs.readFileSync(path.join(__dirname, '..', 'app', 'pages', 'ChapterOps.jsx'), 'utf8');
+  const co = fs.readFileSync(path.join(__dirname, '..', 'app', 'studio', 'components', 'ChapterOps.jsx'), 'utf8');
   assert.ok(/stageLoadErr/.test(co), '分阶段待办拉取失败要有提示，不能永远停在「加载中…」');
 });
 
@@ -1730,10 +1730,9 @@ test('资产图阶段：批量出图排在换装/年龄兜底之前（兜底是�
 });
 
 test('任务列表：运行中的行内任务（llm/export）不渲染「删除」（后端明确 409，按钮必然报错）', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'app', 'pages', 'ProjectView.jsx'), 'utf8');
-  const delLine = src.split('\n').find((l) => l.includes('>删除</Button>'));
-  assert.ok(delLine, '找不到任务列表的删除按钮');
-  assert.match(delLine, /CANCELLABLE/, '删除按钮必须排除「后端拒绝删除的运行中行内任务」');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'app', 'studio', 'pages', 'ProjectWorkspace.jsx'), 'utf8');
+  assert.ok(/const canRemove = !readOnly && !\(j\.status === 'running' && !CANCELLABLE\.has\(j\.type\)\)/.test(src), '删除按钮必须排除后端拒绝删除的运行中行内任务');
+  assert.ok(/\{canRemove \? \(/.test(src) && /onClick=\{\(\) => onRemove\(j\.id\)\}/.test(src), '删除记录动作必须受 canRemove 控制');
 });
 
 // —— 双数据库：SQLite / PostgreSQL ——
