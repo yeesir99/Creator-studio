@@ -178,3 +178,44 @@ test('Tela video artifact downloader fetches completed task content by task ID',
     assert.equal(buf.toString(), 'mock-mp4-bytes');
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test('Tela reference video serializes image, video and audio data URIs and rewrites H3 placeholders', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tela-multiref-test-'));
+  const image = path.join(dir, 'sheet.png');
+  const video = path.join(dir, 'guide.mp4');
+  const audio = path.join(dir, 'voice.wav');
+  fs.writeFileSync(image, Buffer.from('image-ref'));
+  fs.writeFileSync(video, Buffer.from('video-ref'));
+  fs.writeFileSync(audio, Buffer.from('audio-ref'));
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    assert.match(String(url), /\/v1\/videos$/);
+    const body = JSON.parse(init.body);
+    assert.equal(body.mode, undefined);
+    assert.equal(body.refs.length, 3);
+    assert.match(body.refs[0], /^data:image\/png;base64,/);
+    assert.match(body.refs[1], /^data:video\/mp4;base64,/);
+    assert.match(body.refs[2], /^data:audio\/wav;base64,/);
+    assert.match(body.prompt, /<Picture 1>/);
+    assert.match(body.prompt, /<Video 1>/);
+    assert.match(body.prompt, /<Audio 1>/);
+    assert.equal(body.audio, 'generate');
+    return new Response(JSON.stringify({ id: 'multi-ref-job', status: 'completed' }), { status: 202 });
+  };
+  try {
+    const result = await generateTelaVideoTask({ baseUrl: 'http://localhost:8765' }, {
+      mode: 'reference',
+      positive_prompt: 'Use __MINIMAX_H3_REF_1__ for identity, __MINIMAX_H3_REF_2__ for motion and __MINIMAX_H3_REF_3__ for voice.',
+      references: [
+        { type: 'image', localPath: image },
+        { type: 'video', localPath: video },
+        { type: 'audio', localPath: audio },
+      ],
+    });
+    assert.equal(result.outputs[0].telaVideoId, 'multi-ref-job');
+  } finally {
+    globalThis.fetch = originalFetch;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
