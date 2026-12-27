@@ -13,7 +13,7 @@ test('Shots.create/update persist render_fingerprint_used through the actual dat
   const dbPath = path.join(temp, 'test.db');
   const script = `
     import assert from 'node:assert/strict';
-    import { Projects, Shots } from './lib/core/index.js';
+    import { Projects, Shots, getDb } from './lib/core/index.js';
     const project = Projects.create({ name: 'fingerprint roundtrip' });
     const shot = Shots.create(project.id, {
       chapter: '第1章',
@@ -24,8 +24,11 @@ test('Shots.create/update persist render_fingerprint_used through the actual dat
       render_fingerprint_used: 'sha256:create-value',
     });
     assert.equal(Shots.get(shot.id).render_fingerprint_used, 'sha256:create-value');
+    const beforeLogs = Number(getDb().prepare('SELECT COUNT(*) AS n FROM change_logs WHERE entity_id = ?').get(shot.id).n);
     Shots.update(shot.id, { render_fingerprint_used: 'sha256:update-value' });
     assert.equal(Shots.get(shot.id).render_fingerprint_used, 'sha256:update-value');
+    const afterLogs = Number(getDb().prepare('SELECT COUNT(*) AS n FROM change_logs WHERE entity_id = ?').get(shot.id).n);
+    assert.equal(afterLogs, beforeLogs, 'render fingerprint metadata must not create content changelog entries');
     console.log('database round-trip passed');
   `;
   try {
