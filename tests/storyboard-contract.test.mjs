@@ -102,3 +102,40 @@ test('digital_human reserved mode is not accepted by the current production stor
   }], { validModes: validModes.filter((mode) => mode !== 'digital_human') });
   assert.ok(issues.some((x) => /mode 不合法/.test(x)));
 });
+
+test('结构化 continuity 状态通过契约校验并纳入字段白名单', () => {
+  const state = {
+    characters: {
+      c1: { world_pos: 'west side of table', screen_pos: 'screen-left', facing: 'screen-right', held_props: ['p1'], presence: 'in-frame' },
+    },
+    props: { p1: { anchor: 'center of table', holder: 'c1', hand: 'right', state: 'held' } },
+    axis: { line: 'c1-c2', camera_side: 'south' },
+    lighting: { direction: 'camera-left', color: 'warm', quality: 'soft' },
+  };
+  const continuity = {
+    scene_key: 'tea-house',
+    transition: 'new_scene',
+    entry_state: state,
+    exit_state: state,
+    changes: [],
+  };
+  assert.ok(STORYBOARD_SHOT_FIELDS.includes('continuity'));
+  assert.deepEqual(validateStoryboardBatch([{ ...validShot, continuity }], { validModes }), []);
+});
+
+test('结构化 continuity 拒绝缺失起幅/落幅、非法转场和不完整角色锚点', () => {
+  const issues = validateStoryboardBatch([{
+    ...validShot,
+    continuity: {
+      scene_key: '',
+      transition: 'jump',
+      entry_state: { characters: { c1: { screen_pos: 'screen-left' } } },
+      exit_state: {},
+      changes: 'not-an-array',
+    },
+  }], { validModes });
+  assert.ok(issues.some((x) => /scene_key/.test(x)));
+  assert.ok(issues.some((x) => /transition/.test(x)));
+  assert.ok(issues.some((x) => /screen_pos 与 facing/.test(x)));
+  assert.ok(issues.some((x) => /changes 必须是数组/.test(x)));
+});
