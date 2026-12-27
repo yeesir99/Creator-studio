@@ -11,6 +11,8 @@
   "tela": {
     "provider": "comfyui",
     "imageModel": "",
+    "videoModel": "",
+    "videoPollIntervalMs": 3000,
     "baseUrl": "http://127.0.0.1:8765",
     "apiKey": "",
     "imageTimeoutMs": 600000,
@@ -44,6 +46,10 @@ tela serve --listen 127.0.0.1:8765
 
 ## Agent 流水线调度
 
-将 `tela.provider` 设为 `tela` 后，现有 Agent 工作流中的 `t2i`（文生图）会跳过 ComfyUI workflow JSON，改为调用 Tela `/v1/images/generations`。生成结果会归一化为项目内部 image output，并通过既有下载/落盘流程写入项目。`tela.imageModel` 可指定模型 ID，留空则交由 Tela 服务端选择。
+将 `tela.provider` 设为 `tela` 后，文生图 `t2i`、单张参考图图生图 `i2i`、以及文生视频 `text` / 图生视频 `image` / 首尾帧 `first_last` / 图片参考 `reference` 模式会调用 Tela 原生 HTTP API。图片编辑通过 multipart 发送本地参考图；视频适配器将本地图片参考编码为 data URL，提交异步任务、轮询状态，并在停止任务时尝试删除远端任务。视频完成后通过 `/v1/videos/:id/content` 下载并写回原有分镜/素材路径。
 
-当前仅将不带参考素材的 `t2i` 路由到 Tela。`i2i`、视频、TTS、音乐以及带参考素材的工作流仍走原有 ComfyUI / RunningHub 路径；不会将 ComfyUI 节点图或上传文件名直接传给 Tela。图生图/参考图上传、视频任务轮询/取消、失败重试和 GPU 主机端到端测试仍待完成。
+Tela 视频适配目前只支持图片参考。带音频或视频参考、数字人、TTS、音乐等任务继续走 ComfyUI / RunningHub；这些任务不会静默丢弃参考素材。ComfyUI 工作流 JSON 不会发送给 Tela。
+
+## 模拟验证
+
+`tests/tela-api.test.mjs` 使用 mock `fetch` 模拟图片编辑 multipart、视频异步创建/轮询/完成、停止时远端 DELETE，以及不支持音视频参考的拒绝路径。此类测试验证本项目 adapter 的请求和状态处理，不等同于真实 Tela GPU 推理或真实服务端 schema 的端到端验证。
