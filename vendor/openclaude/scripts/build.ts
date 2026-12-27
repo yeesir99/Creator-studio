@@ -468,6 +468,12 @@ export const createClaudeForChromeMcpServer = noop;
           walk(srcDir)
         }
         scanForMissingImports()
+        // Temporary CI diagnostic: identify the importer for the known missing Plan CLI module.
+        for (const [specifier, entries] of missingRelativeImports) {
+          if (entries.some(entry => entry.stubPath.replace(/\\/g, '/').endsWith('/src/commands/plan/index.ts'))) {
+            console.log('[build-diagnostic] missing Plan module:', JSON.stringify({ specifier, entries }))
+          }
+        }
 
         // Register exact-match resolvers for each missing non-relative module
         for (const mod of missingModules) {
