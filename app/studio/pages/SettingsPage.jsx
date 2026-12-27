@@ -814,9 +814,9 @@ export default function SettingsPage({ onBack, publicMode = false }) {
             </Section>
           ) : null}
 
-            <Section icon={Server} title="Tela 原生推理服务" description="Tela HTTP 推理服务。当前 Agent 流水线已支持将文生图任务路由到 Tela；其他任务仍由 ComfyUI / RunningHub 执行。">
+            <Section icon={Server} title="Tela 原生推理服务" description="Tela HTTP 推理服务。Agent 可将文生图、图生图和支持的图片参考视频模式路由到 Tela；不支持的任务保留原执行端。">
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="图片生成执行端" hint="仅影响文生图（t2i）；图生图、视频、TTS 与音乐暂时保留原执行端。">
+                <Field label="图片生成执行端" hint="影响已适配的文生图、单图图生图，以及文生/图生/首尾帧/图片参考视频；音视频参考、TTS、音乐仍走 ComfyUI。">
                   <Select
                     value={cfg.tela?.provider || 'comfyui'}
                     onChange={(v) => setCfg({ ...cfg, tela: { ...(cfg.tela || {}), provider: v } })}
@@ -827,6 +827,13 @@ export default function SettingsPage({ onBack, publicMode = false }) {
                   <Input
                     value={cfg.tela?.imageModel || ''}
                     onChange={(e) => setCfg({ ...cfg, tela: { ...(cfg.tela || {}), imageModel: e.target.value } })}
+                    placeholder="模型 ID"
+                  />
+                </Field>
+                <Field label="Tela 视频模型（可选）" hint="留空时由 Tela 服务端选择模型。">
+                  <Input
+                    value={cfg.tela?.videoModel || ''}
+                    onChange={(e) => setCfg({ ...cfg, tela: { ...(cfg.tela || {}), videoModel: e.target.value } })}
                     placeholder="模型 ID"
                   />
                 </Field>
@@ -856,7 +863,7 @@ export default function SettingsPage({ onBack, publicMode = false }) {
                 </p>
               ) : null}
               <p className="m-0 text-[11px] leading-relaxed text-[var(--fg-4)]">
-                文生图（t2i）可切换为 Tela 原生 API，生成图片会回写到现有素材落盘流程；图生图/参考图、视频、TTS、音乐仍走 ComfyUI / RunningHub。
+                文生图（t2i）、单张参考图图生图（i2i）、文生视频、图生视频、首尾帧和图片参考视频可走 Tela；视频异步任务会轮询并回写现有素材路径。带音频/视频参考的任务、TTS 与音乐仍走 ComfyUI / RunningHub。
               </p>
             </Section>
           {active === 'llm' ? (
