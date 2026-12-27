@@ -85,6 +85,7 @@ test('Tela video adapter submits image refs, polls async task and returns downlo
       const body = JSON.parse(init.body);
       assert.equal(body.prompt, 'A cinematic tracking shot');
       assert.equal(body.mode, undefined);
+      assert.equal(body.size, '1064x1888');
       assert.equal(body.refs.length, 1);
       assert.match(body.refs[0], /^data:image\/png;base64,/);
       return new Response(JSON.stringify({ id: 'video-123', status: 'queued' }), { status: 202 });
@@ -96,7 +97,7 @@ test('Tela video adapter submits image refs, polls async task and returns downlo
   };
   try {
     const result = await generateTelaVideoTask({ baseUrl: 'http://localhost:8765', videoTimeoutMs: 2000, videoPollIntervalMs: 250 },
-      { mode: 'image', positive_prompt: 'A cinematic tracking shot', seconds: 5,
+      { mode: 'image', positive_prompt: 'A cinematic tracking shot', seconds: 5, resolution: '768P', telaResolution: '1080P', aspect_ratio: '9:16',
         references: [{ type: 'image', localPath: imagePath, label: 'opening frame' }] }, { isAborted: () => false });
     assert.equal(result.outputs[0].kind, 'videos');
     assert.equal(result.outputs[0].telaVideoId, 'video-123');
