@@ -16,6 +16,7 @@
 - [外部写入：让 Claude Code / opencode 帮你写内容](#外部写入让-claude-code--opencode-帮你写内容)
 - [测试](#测试)
 - [说明与限制](#说明与限制)
+- [生产流水线 V2](./production-pipeline-v2.md)
 
 ## 技术栈
 
