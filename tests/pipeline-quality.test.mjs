@@ -130,3 +130,13 @@ test('空 mode 的直接上传参考图和首尾帧路径会按相应模式验�
   });
   assert.equal(firstLast.issues.length, 0);
 });
+
+test('digital_human 与未知模式都不能通过视频生产质量门禁', () => {
+  for (const mode of ['digital_human', 'mystery-mode']) {
+    const result = inspectVideoReadiness({
+      shots: [{ id: 'unsupported-' + mode, idx: 20, status: 'pending', mode, visual: '数字人说话', video_prompt: 'A digital human speaks' }],
+      assets: [],
+    });
+    assert.ok(result.issues.some((x) => x.code === 'unsupported-mode'), mode);
+  }
+});
