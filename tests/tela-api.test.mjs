@@ -135,3 +135,46 @@ test('Tela video adapter rejects audio/video refs rather than silently dropping 
     mode: 'reference', positive_prompt: 'scene', references: [{ type: 'audio', filename: '/tmp/voice.wav' }],
   }), /仅支持图片参考/);
 });
+
+
+test('Tela first-last mode maps two local images to ordered frames', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tela-frames-test-'));
+  const first = path.join(dir, 'first.png');
+  const last = path.join(dir, 'last.png');
+  fs.writeFileSync(first, Buffer.from('first'));
+  fs.writeFileSync(last, Buffer.from('last'));
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    assert.match(String(url), /\/v1\/videos$/);
+    const body = JSON.parse(init.body);
+    assert.equal(body.mode, 'first_last');
+    assert.equal(body.refs.length, 0);
+    assert.equal(body.frames.length, 2);
+    assert.match(body.frames[0], /^data:image\/png;base64,/);
+    assert.match(body.frames[1], /^data:image\/png;base64,/);
+    return new Response(JSON.stringify({ id: 'frames-job', status: 'completed', video_url: 'https://media.invalid/frames.mp4' }), { status: 202 });
+  };
+  try {
+    const result = await generateTelaVideoTask({ baseUrl: 'http://localhost:8765' }, {
+      mode: 'image', positive_prompt: 'transition from dawn to night',
+      references: [{ type: 'image', localPath: first }, { type: 'image', localPath: last }],
+    });
+    assert.equal(result.outputs[0].telaVideoId, 'frames-job');
+  } finally {
+    globalThis.fetch = originalFetch;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Tela video artifact downloader fetches completed task content by task ID', async () => {
+  const { downloadTaskOutput } = await import('../lib/core/backend.js');
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    assert.match(String(url), /\/v1\/videos\/download-me\/content$/);
+    return new Response(Buffer.from('mock-mp4-bytes'), { status: 200, headers: { 'content-type': 'video/mp4' } });
+  };
+  try {
+    const buf = await downloadTaskOutput({ tela: { baseUrl: 'http://localhost:8765' } }, { kind: 'videos', telaVideoId: 'download-me' });
+    assert.equal(buf.toString(), 'mock-mp4-bytes');
+  } finally { globalThis.fetch = originalFetch; }
+});
