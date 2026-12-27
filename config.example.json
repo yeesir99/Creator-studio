@@ -42,6 +42,7 @@
     "agentConcurrency": 4,
     "agentQueueTimeoutMinutes": 120,
     "videosPerShot": 1,
+    "requireVoiceReference": false,
     "retryTimes": 3,
     "videoTimeoutMinutes": 30,
     "imageTimeoutMinutes": 10

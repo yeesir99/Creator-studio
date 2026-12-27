@@ -38,7 +38,17 @@ function makeCtx(chapter) {
   };
 }
 
-const shot = (extra = {}) => ({ visual: '一扇旧木门缓缓打开，门外是雨后的街道', ...extra });
+const shot = (extra = {}) => ({
+  visual: '一扇旧木门缓缓打开，门外是雨后的街道',
+  continuity: {
+    scene_key: 'rainy-street',
+    transition: 'new_scene',
+    entry_state: { characters: {}, props: {}, axis: { line: 'none', camera_side: 'south' }, lighting: { direction: 'overcast', color: 'cool', quality: 'soft' } },
+    exit_state: { characters: {}, props: {}, axis: { line: 'none', camera_side: 'south' }, lighting: { direction: 'overcast', color: 'cool', quality: 'soft' } },
+    changes: [],
+  },
+  ...extra,
+});
 const chapterOf = (idx) => [...new Set(Shots.list(projectId).filter((s) => s.idx === idx).map((s) => s.chapter))];
 
 test('顶层 chapter（标题）生效：整批分镜同属一章', async () => {

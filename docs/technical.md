@@ -16,6 +16,7 @@
 - [外部写入：让 Claude Code / opencode 帮你写内容](#外部写入让-claude-code--opencode-帮你写内容)
 - [测试](#测试)
 - [说明与限制](#说明与限制)
+- [生产流水线 V2](./production-pipeline-v2.md)
 
 ## 技术栈
 
@@ -125,6 +126,8 @@ pnpm run build && pnpm start  # 生产模式
 4. 生成维护（可选）：设置「每 N 个生成后释放 ComfyUI 显存」（默认开启 = 3，0 = 关闭），按**所有 ComfyUI 生成任务**计数（文生图/图生图/换装/音色/视频都计入——AMD 显卡 + Dynamic VRAM 下任意连续生成都会逐步变慢）。释放后下一个生成需重新加载模型（多花约 1~3 分钟）。检测到 ComfyUI 未启用 Dynamic VRAM 时界面会提示建议关闭。
 
 配置保存在根目录 config.json（不入库）。生成参数（超时分钟、并发、释放频率）可直接编辑 config.json 的 `generation` 节。
+
+`generation.requireVoiceReference` 默认为 `false`：MiniMax H3 在没有独立 Qwen3-TTS `voice_ref` 时仍可继续生成视频，缺少独立音色只作为质量增强项；如果项目要求所有角色必须使用预先设计的专属音色，将其设为 `true`，视频阶段会在音色待办未清空时阻止开跑。
 
 ### 数据库：SQLite / PostgreSQL
 

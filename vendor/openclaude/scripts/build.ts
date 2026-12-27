@@ -105,7 +105,9 @@ const featureFlags: Record<string, boolean> = {
 
   // ── Enabled: upstream defaults ──────────────────────────────────────
   COORDINATOR_MODE: true,             // Multi-agent coordinator with worker delegation
-  BUILTIN_EXPLORE_PLAN_AGENTS: true,  // Built-in Explore/Plan specialized subagents
+  // The host app denies Agent/Task delegation tools; the mirrored Plan CLI module is absent.
+  // Keep this CLI-only subagent feature off rather than allowing a missing-module stub into the bundle.
+  BUILTIN_EXPLORE_PLAN_AGENTS: false, // Built-in Explore/Plan specialized subagents are not exposed by this host
   BUDDY: true,                        // Buddy mode for paired programming
   MONITOR_TOOL: true,                 // MCP server monitoring/streaming tool
   TEAMMEM: true,                      // Team memory management

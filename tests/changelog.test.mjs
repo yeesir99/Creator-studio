@@ -14,7 +14,7 @@ process.env.IC_DATA_DIR = TMP;
 
 const core = await import('../lib/core/index.js');
 const shared = await import('../lib/shared/index.js');
-const { createToolRuntime, runTool, resolveShotProvisions, upsertMusicAsset } = await import('../lib/agent/tools.js');
+const { createToolRuntime, runTool: executeTool, resolveShotProvisions, upsertMusicAsset } = await import('../lib/agent/tools.js');
 const {
   Projects, Chapters, Shots, Assets, Jobs, listChanges, countChanges, rollbackLogs, getChange,
   withWriteContext, rawGet, pickShotFields, pickChapterFields, pickProjectFields, idxTakenBy, validateShotContent, tx, DB_PATH, chapterStats, projectDir,
@@ -29,6 +29,29 @@ test.after(() => { try { fs.rmSync(TMP, { recursive: true, force: true }); } cat
 function mkProject(name) {
   // 生产代码里由路由包 writeContext；测试直接调用 db 层，这里手动包一层以验证 source/batch 记录
   return withWriteContext('test:create-project', () => Projects.create({ name }));
+}
+
+function runStoryboard(ctx, args) {
+  const shots = Array.isArray(args?.shots) ? args.shots.map((shot) => {
+    if (!shot || typeof shot !== 'object' || Array.isArray(shot) || shot.continuity !== undefined) return shot;
+    const state = {
+      characters: {},
+      props: {},
+      axis: { line: 'none', camera_side: 'south' },
+      lighting: { direction: 'overcast', color: 'neutral', quality: 'soft' },
+    };
+    return {
+      ...shot,
+      continuity: {
+        scene_key: String(shot.scene_name || 'test-scene'),
+        transition: 'new_scene',
+        entry_state: state,
+        exit_state: state,
+        changes: [],
+      },
+    };
+  }) : args?.shots;
+  return executeTool(ctx, 'set_storyboard', { ...args, shots });
 }
 
 test('DB 落在临时目录（不碰真实 data/ic.db）', () => {
@@ -506,20 +529,20 @@ test('set_storyboard：章节必须存在（标题与 id 都认），不得写�
   const ctx = createToolRuntime({ projectId: p.id });
   // 未知章节：整批拒绝，且不留下任何分镜（校验在 clear 之前）
   await assert.rejects(
-    () => runTool(ctx, 'set_storyboard', { shots: [{ chapter: '第9章', idx: 1, visual: '画面一' }] }),
+    () => runStoryboard(ctx, { shots: [{ chapter: '第9章', idx: 1, visual: '画面一' }] }),
     /章节不存在/,
   );
   assert.equal(Shots.list(p.id).length, 0);
   // 章节 id 也认（get_project/list_chapters 同时给出 id 与标题，模型传哪个都得对）
-  await runTool(ctx, 'set_storyboard', { shots: [{ chapter: cid, idx: 1, visual: '画面一' }] });
+  await runStoryboard(ctx, { shots: [{ chapter: cid, idx: 1, visual: '画面一' }] });
   assert.deepEqual(Shots.list(p.id).map((s) => s.chapter), ['第1章']);
   // 缺 chapter 时回退到任务所在章节（ctx.chapter）
   const scoped = createToolRuntime({ projectId: p.id, chapter: '第1章' });
-  await runTool(scoped, 'set_storyboard', { shots: [{ idx: 2, visual: '画面二' }] });
+  await runStoryboard(scoped, { shots: [{ idx: 2, visual: '画面二' }] });
   assert.deepEqual(Shots.list(p.id).map((s) => s.chapter), ['第1章', '第1章']);
   // 既没传 chapter 也不在章节任务里：拒绝（否则就是永不显示的孤儿分镜）
   await assert.rejects(
-    () => runTool(ctx, 'set_storyboard', { shots: [{ idx: 3, visual: '画面三' }] }),
+    () => runStoryboard(ctx, { shots: [{ idx: 3, visual: '画面三' }] }),
     /缺少 chapter/,
   );
   assert.equal(Shots.list(p.id).length, 2);
@@ -529,15 +552,15 @@ test('set_storyboard：章节必须存在（标题与 id 都认），不得写�
 test('set_storyboard：同批重复 (chapter, idx) 只落一条，镜号归一为 ≥1 整数', async () => {
   const p = mkProject('分镜同批去重项目');
   const ctx = createToolRuntime({ projectId: p.id, chapter: '第1章' });
-  await runTool(ctx, 'set_storyboard', { shots: [{ idx: 3, visual: '第一次' }, { idx: 3, visual: '第二次' }] });
+  await runStoryboard(ctx, { shots: [{ idx: 3, visual: '第一次' }, { idx: 3, visual: '第二次' }] });
   const shots = Shots.list(p.id);
   assert.equal(shots.length, 1, '同一 (chapter, idx) 视为同一个镜头，不能落两条');
   assert.equal(shots[0].idx, 3);
   assert.equal(shots[0].visual, '第二次', '同批后者覆盖前者（走到 update 分支）');
   // 小数镜号截断；同批里显式镜号参与「章内续号」，自动镜号不会与它撞号
-  await runTool(ctx, 'set_storyboard', { shots: [{ idx: 4.7, visual: '小数' }, { visual: '自动续号' }] });
+  await runStoryboard(ctx, { shots: [{ idx: 4.7, visual: '小数' }, { visual: '自动续号' }] });
   assert.deepEqual(Shots.list(p.id).map((s) => s.idx).sort((a, b) => a - b), [3, 4, 5]);
-  await assert.rejects(() => runTool(ctx, 'set_storyboard', { shots: [{ idx: 0, visual: 'x' }] }), /idx 必须是/);
+  await assert.rejects(() => runStoryboard(ctx, { shots: [{ idx: 0, visual: 'x' }] }), /idx 必须是/);
   assert.equal(Shots.list(p.id).length, 3, '镜号非法时整批不写入');
   Projects.remove(p.id);
 });
@@ -545,15 +568,15 @@ test('set_storyboard：同批重复 (chapter, idx) 只落一条，镜号归一�
 test('update_shot：时长归一化后才落库（越界裁剪、非数字拒绝）', async () => {
   const p = mkProject('分镜时长项目');
   const ctx = createToolRuntime({ projectId: p.id, chapter: '第1章' });
-  await runTool(ctx, 'set_storyboard', { shots: [{ idx: 1, visual: '画面一' }] });
+  await runStoryboard(ctx, { shots: [{ idx: 1, visual: '画面一' }] });
   const id = Shots.list(p.id)[0].id;
   // 越界：裁剪到 1..15（与 set_storyboard 的 duration 口径一致），不是原值入库
-  await runTool(ctx, 'update_shot', { shot_id: id, duration: -5 });
+  await executeTool(ctx, 'update_shot', { shot_id: id, duration: -5 });
   assert.equal(Shots.get(id).duration, 1, '负时长不能原样落库（会以 seconds=-5 提交给 H3）');
-  await runTool(ctx, 'update_shot', { shot_id: id, duration: 99 });
+  await executeTool(ctx, 'update_shot', { shot_id: id, duration: 99 });
   assert.equal(Shots.get(id).duration, 15);
   // 非数字：拒绝，而不是把 '8秒' 写进 REAL 列
-  await assert.rejects(() => runTool(ctx, 'update_shot', { shot_id: id, duration: '8秒' }), /duration 必须是数字/);
+  await assert.rejects(() => executeTool(ctx, 'update_shot', { shot_id: id, duration: '8秒' }), /duration 必须是数字/);
   assert.equal(Shots.get(id).duration, 15);
   Projects.remove(p.id);
 });
@@ -566,7 +589,7 @@ test('台词速度校验：两条写入路径共用同一份默认时长（历�
   core.getDb().prepare('UPDATE shots SET duration = 0 WHERE id = ?').run(s.id);
   const dlg = '字'.repeat(30);   // 30/5=6 超速（上限 5.5 字/秒）；30/8=3.75 不超速
   const ctx = createToolRuntime({ projectId: p.id, chapter: '第1章' });
-  await assert.rejects(() => runTool(ctx, 'update_shot', { shot_id: s.id, dialogue: dlg }), /超速/);
+  await assert.rejects(() => executeTool(ctx, 'update_shot', { shot_id: s.id, dialogue: dlg }), /超速/);
   assert.ok(validateShotContent({ dialogue: dlg }, { duration: 0 }).length, '外部写入 API 同口径');
   assert.deepEqual(validateShotContent({ dialogue: dlg }, { duration: 8 }), [], '时长真是 8 秒时不该报错');
   Projects.remove(p.id);
@@ -577,7 +600,7 @@ test('update_shot：不得改写别的项目的分镜（归属校验）', async 
   const p2 = mkProject('归属校验乙');
   const s2 = Shots.create(p2.id, { chapter: '第1章', visual: '乙项目的画面' });
   const ctx = createToolRuntime({ projectId: p1.id });
-  await assert.rejects(() => runTool(ctx, 'update_shot', { shot_id: s2.id, visual: '被改掉' }), /分镜不存在/);
+  await assert.rejects(() => executeTool(ctx, 'update_shot', { shot_id: s2.id, visual: '被改掉' }), /分镜不存在/);
   assert.equal(Shots.get(s2.id).visual, '乙项目的画面', '别的项目的分镜不能被改');
   Projects.remove(p1.id);
   Projects.remove(p2.id);
@@ -600,7 +623,7 @@ test('自动换装：同章第二次换装事件不被首次结果误判为「�
   const reports = [];
   const ctx = createToolRuntime({ projectId: p.id, chapter: '第1章' });
   ctx.report = (x) => reports.push(x);
-  await runTool(ctx, 'set_storyboard', { shots: [
+  await runStoryboard(ctx, { shots: [
     { idx: 1, characters: ['小明'], visual: '小明在屋后沐浴' },
     { idx: 2, characters: ['小明'], visual: '小明又一次沐浴' },
   ] });
@@ -617,11 +640,11 @@ test('章节引用统一支持标题或 id（generate_chapter_videos / assemble_
   const s = Shots.create(p.id, { chapter: '第2章', visual: '画面' });
   Shots.update(s.id, { status: 'done', video_path: 'shots/v.mp4', video_prompt: 'p', video_prompt_used: 'p' });
   const ctx = createToolRuntime({ projectId: p.id });
-  const r = JSON.parse(await runTool(ctx, 'generate_chapter_videos', { chapter: c2.id }));
+  const r = JSON.parse(await executeTool(ctx, 'generate_chapter_videos', { chapter: c2.id }));
   assert.equal(r.total, 1, '传章节 id 必须解析到该章（否则会静默返回「本章没有分镜」）');
   assert.equal(r.generated, 0);
-  await assert.rejects(() => runTool(ctx, 'generate_chapter_videos', { chapter: '第9章' }), /章节不存在/);
-  await assert.rejects(() => runTool(ctx, 'assemble_video', { chapter: '第9章' }), /章节不存在/);
+  await assert.rejects(() => executeTool(ctx, 'generate_chapter_videos', { chapter: '第9章' }), /章节不存在/);
+  await assert.rejects(() => executeTool(ctx, 'assemble_video', { chapter: '第9章' }), /章节不存在/);
   Projects.remove(p.id);
 });
 
@@ -657,7 +680,7 @@ test('停止：当前分镜复位为待生成，不再留在「失败」', async
   Shots.update = (id, f) => { calls.push({ id, f }); return orig.call(Shots, id, f); };
   let out;
   try {
-    out = JSON.parse(await runTool(ctx, 'generate_chapter_videos', { chapter: '第1章' }));
+    out = JSON.parse(await executeTool(ctx, 'generate_chapter_videos', { chapter: '第1章' }));
   } finally { Shots.update = orig; globalThis.fetch = origFetch; }
   assert.equal(out.aborted, true);
   // 取消不是失败：渲染的 catch 自己就必须按「停止」收尾（此前写成 failed + error='已取消'，
@@ -705,7 +728,7 @@ test('依赖调度：引用资产未完成的镜头被暂缓，已就绪的镜�
   };
   let out;
   try {
-    out = JSON.parse(await runTool(ctx, 'generate_chapter_videos', { chapter: '第1章' }));
+    out = JSON.parse(await executeTool(ctx, 'generate_chapter_videos', { chapter: '第1章' }));
   } finally { globalThis.fetch = origFetch; }
 
   assert.equal(out.deferred, 1, '应报告 1 个镜头因依赖未完成而暂缓');
@@ -717,12 +740,12 @@ test('依赖调度：引用资产未完成的镜头被暂缓，已就绪的镜�
 test('save_context：key 值域与 schema/路由一致；continuity 文件损坏时自愈', async () => {
   const p = mkProject('上下文项目');
   const ctx = createToolRuntime({ projectId: p.id });
-  await assert.rejects(() => runTool(ctx, 'save_context', { key: 'bible2', content: 'x' }), /key 只能是/);
+  await assert.rejects(() => executeTool(ctx, 'save_context', { key: 'bible2', content: 'x' }), /key 只能是/);
   // 手改坏 continuity.json（非数组）：写入必须自愈，不能抛 TypeError
   const f = path.join(projectDir(p.id), 'context', 'continuity.json');
   fs.mkdirSync(path.dirname(f), { recursive: true });
   fs.writeFileSync(f, '{"oops": 1}');
-  await runTool(ctx, 'save_context', { key: 'continuity', content: '第一条' });
+  await executeTool(ctx, 'save_context', { key: 'continuity', content: '第一条' });
   const arr = JSON.parse(fs.readFileSync(f, 'utf8'));
   assert.ok(Array.isArray(arr) && arr.length === 1 && arr[0].content === '第一条');
   Projects.remove(p.id);
@@ -731,7 +754,7 @@ test('save_context：key 值域与 schema/路由一致；continuity 文件损坏
 test('generate_assets_batch：only 值域与 schema 一致（写错不能假装成功）', async () => {
   const p = mkProject('批量素材项目');
   const ctx = createToolRuntime({ projectId: p.id });
-  await assert.rejects(() => runTool(ctx, 'generate_assets_batch', { only: ['video'] }), /only 只能是 image \/ tts/);
+  await assert.rejects(() => executeTool(ctx, 'generate_assets_batch', { only: ['video'] }), /only 只能是 image \/ tts/);
   Projects.remove(p.id);
 });
 
@@ -756,13 +779,13 @@ test('set_storyboard：未声明字段当场拒绝（字段拼错不再被静默
   const p = mkProject('分镜字段项目');
   const ctx = createToolRuntime({ projectId: p.id, chapter: '第1章' });
   await assert.rejects(
-    () => runTool(ctx, 'set_storyboard', { shots: [{ idx: 1, sence_name: '拼错的场景', cast: ['甲'] }] }),
+    () => runStoryboard(ctx, { shots: [{ idx: 1, sence_name: '拼错的场景', cast: ['甲'] }] }),
     /未声明字段/,
   );
   // 拼错的批次不能留下空分镜
   assert.equal(Shots.list(p.id).length, 0, '被拒的批次必须一行都不写');
   // 正确字段照常写入
-  await runTool(ctx, 'set_storyboard', { shots: [{ idx: 1, scene_name: '场景', visual: '画面' }] });
+  await runStoryboard(ctx, { shots: [{ idx: 1, scene_name: '场景', visual: '画面' }] });
   const all = Shots.list(p.id);
   assert.equal(all.length, 1);
   assert.equal(all[0].scene_name, '场景');
@@ -773,15 +796,15 @@ test('set_storyboard：duration 必须当场校验成数字（NaN 落库会让�
   const p = mkProject('分镜时长项目');
   const ctx = createToolRuntime({ projectId: p.id, chapter: '第1章' });
   await assert.rejects(
-    () => runTool(ctx, 'set_storyboard', { shots: [{ idx: 1, visual: '画面', duration: '8秒' }] }),
+    () => runStoryboard(ctx, { shots: [{ idx: 1, visual: '画面', duration: '8秒' }] }),
     /duration 必须是数字/,
   );
   assert.equal(Shots.list(p.id).length, 0, '被拒的批次一行都不写');
   // 数字形态的字符串照常接受（模型常把数字写成字符串）
-  await runTool(ctx, 'set_storyboard', { shots: [{ idx: 1, visual: '画面', duration: '8' }] });
+  await runStoryboard(ctx, { shots: [{ idx: 1, visual: '画面', duration: '8' }] });
   assert.equal(Shots.list(p.id)[0].duration, 8);
   // 非对象元素要有可读的错误，而不是后面遍历时抛 TypeError
-  await assert.rejects(() => runTool(ctx, 'set_storyboard', { shots: [null] }), /必须是对象/);
+  await assert.rejects(() => runStoryboard(ctx, { shots: [null] }), /必须是对象/);
   Projects.remove(p.id);
 });
 
@@ -1066,12 +1089,12 @@ test('set_storyboard：clear 只清本次写入的章节，别的章节（含已
   const p = mkProject('分镜clear范围项目');
   Chapters.create(p.id, { title: '第2章' });
   const ctx = createToolRuntime({ projectId: p.id });
-  await runTool(ctx, 'set_storyboard', { shots: [{ chapter: '第1章', idx: 1, visual: '一章画面' }] });
+  await runStoryboard(ctx, { shots: [{ chapter: '第1章', idx: 1, visual: '一章画面' }] });
   // 第2章放一条「已出片」的镜头：它就是被 clear 误删时损失最大的那种数据
   const s2 = Shots.create(p.id, { chapter: '第2章', idx: 1, visual: '二章画面' });
   Shots.update(s2.id, { status: 'done', video_path: 'shots/v.mp4', video_prompt: 'p', video_prompt_used: 'p' });
   // 模型的常见用法：clear=true 表示「本章从头写一遍」
-  await runTool(ctx, 'set_storyboard', { clear: true, shots: [{ chapter: '第1章', idx: 1, visual: '一章重写' }] });
+  await runStoryboard(ctx, { clear: true, shots: [{ chapter: '第1章', idx: 1, visual: '一章重写' }] });
   const shots = Shots.list(p.id);
   assert.equal(shots.filter((s) => s.chapter === '第2章').length, 1, '别的章节的分镜不能被一起清掉');
   assert.equal(Shots.get(s2.id).video_path, 'shots/v.mp4', '别的章节已出片的镜头必须原样保留');
@@ -1084,7 +1107,7 @@ test('set_storyboard：clear 只清本次写入的章节，别的章节（含已
 test('set_storyboard：同批「自动号在前、显式号在后」不再撞号吞内容', async () => {
   const p = mkProject('分镜镜号两遍分配项目');
   const ctx = createToolRuntime({ projectId: p.id, chapter: '第1章' });
-  await runTool(ctx, 'set_storyboard', { shots: [{ visual: '自动号' }, { idx: 1, visual: '显式1' }] });
+  await runStoryboard(ctx, { shots: [{ visual: '自动号' }, { idx: 1, visual: '显式1' }] });
   const shots = Shots.list(p.id);
   assert.equal(shots.length, 2, '两条都要落库（单遍分配时后一条会 upsert 覆盖前一条，内容静默丢失）');
   assert.deepEqual(shots.map((s) => s.idx).sort((a, b) => a - b), [1, 2]);
@@ -1097,10 +1120,10 @@ test('narration：内置 Agent 与外部写入 API 同口径，可写旁白', as
   const ctx = createToolRuntime({ projectId: p.id, chapter: '第1章' });
   // narration 是 shots 表的正文列（外部写入 API 的 SHOT_STRING_FIELDS 一直收它）：
   // 内置 Agent 漏了它时，模型按系统提示写旁白会整批 400。
-  await runTool(ctx, 'set_storyboard', { shots: [{ idx: 1, visual: '画面', narration: '她想起那年冬天。' }] });
+  await runStoryboard(ctx, { shots: [{ idx: 1, visual: '画面', narration: '她想起那年冬天。' }] });
   const s = Shots.list(p.id)[0];
   assert.equal(s.narration, '她想起那年冬天。');
-  await runTool(ctx, 'update_shot', { shot_id: s.id, narration: '改过的旁白。' });
+  await executeTool(ctx, 'update_shot', { shot_id: s.id, narration: '改过的旁白。' });
   assert.equal(Shots.get(s.id).narration, '改过的旁白。');
   Projects.remove(p.id);
 });
@@ -1109,7 +1132,7 @@ test('set_storyboard：对不上的资产名不再静默丢弃（随结果回报
   const p = mkProject('分镜资产名项目');
   Assets.create(p.id, { category: 'character', name: '小明' });
   const ctx = createToolRuntime({ projectId: p.id, chapter: '第1章' });
-  const r = await runTool(ctx, 'set_storyboard', { shots: [{ idx: 1, visual: '画面', characters: ['小明', '小铭'] }] });
+  const r = await runStoryboard(ctx, { shots: [{ idx: 1, visual: '画面', characters: ['小明', '小铭'] }] });
   assert.match(r, /未找到同名资产/);
   assert.match(r, /人物「小铭」/);
   assert.equal(Shots.list(p.id)[0].character_ids.length, 1, '命中的名字照常绑定');
@@ -1134,7 +1157,7 @@ test('换装兜底：LLM 阶段（renderDisabled）不渲染，推迟到「资�
   // LLM 创作阶段：只检测、不生成（原先会绕过 runTool 的 RENDER_TOOLS 硬拦真的去渲染，
   // 而该阶段 ComfyUI 通常没启动 → 白等一次超时）
   const llmCtx = createToolRuntime({ projectId: p.id, chapter: '第1章', renderDisabled: true });
-  const r = await runTool(llmCtx, 'set_storyboard', { shots: [
+  const r = await runStoryboard(llmCtx, { shots: [
     { idx: 1, characters: ['小明'], visual: '小明在屋后沐浴' },
     { idx: 2, characters: ['小明'], visual: '小明擦着头发走出屋子' },
   ] });
@@ -1164,7 +1187,7 @@ test('停止：换装/年龄兜底循环不再逐镜继续出图（每个事件�
   // 依赖判定要求「资产已完成」：真实流程里 hGenerateAssetImage 会同时写 image_path 与 status='done'
   Assets.update(ch.id, { image_path: mkImg('assets/character/x.png'), status: 'done' });
   const ctx = createToolRuntime({ projectId: p.id, chapter: '第1章' });
-  await runTool(ctx, 'set_storyboard', { shots: [
+  await runStoryboard(ctx, { shots: [
     { idx: 1, characters: ['小明'], visual: '小明在屋后沐浴' },
     { idx: 2, characters: ['小明'], visual: '小明擦着头发走出屋子' },
   ] });
@@ -1266,7 +1289,7 @@ test('apply_chapter_music：单章失败不中断其余章节；但全部失败�
   // 界面弹出「任务完成」「已重新合成成片」，而用户其实什么都没得到）。
   // 错误里要逐章列出原因：两章都被尝试过，没被第 1 章的失败打断。
   await assert.rejects(
-    () => runTool(ctx, 'apply_chapter_music', { music_id: music.id, chapters: ['第1章', '第2章'] }),
+    () => executeTool(ctx, 'apply_chapter_music', { music_id: music.id, chapters: ['第1章', '第2章'] }),
     (e) => {
       assert.match(e.message, /所有章节都未能应用背景音乐/);
       assert.match(e.message, /第1章（已写入背景音乐，但合并成片失败/);
@@ -1458,21 +1481,21 @@ test('create_asset 工具：变体必须带 parent_id，且父必须是本项目
   const scene = Assets.create(p.id, { category: 'scene', name: '街道' });
   const ctx = createToolRuntime({ projectId: p.id });
   // 缺 parent_id：必须给出可读指引（旧行为直接落 db 抛 BAD_VARIANT_PARENT，模型看不懂、无法补救）
-  await assert.rejects(() => runTool(ctx, 'create_asset', { category: 'costume', name: '进城旧衣' }), /parent_id.*角色/);
-  await assert.rejects(() => runTool(ctx, 'create_asset', { category: 'age', name: '小时候' }), /parent_id.*角色/);
+  await assert.rejects(() => executeTool(ctx, 'create_asset', { category: 'costume', name: '进城旧衣' }), /parent_id.*角色/);
+  await assert.rejects(() => executeTool(ctx, 'create_asset', { category: 'age', name: '小时候' }), /parent_id.*角色/);
   assert.equal(Assets.list(p.id).filter((x) => x.category === 'costume' || x.category === 'age').length, 0, '被拒时不得留下半截写入');
   // 父不是角色 / 父不存在 / 父属于别的项目 → 一律拒
-  await assert.rejects(() => runTool(ctx, 'create_asset', { category: 'costume', name: '进城旧衣', parent_id: scene.id }), /parent_id.*角色/);
-  await assert.rejects(() => runTool(ctx, 'create_asset', { category: 'costume', name: '进城旧衣', parent_id: 'no-such' }), /parent_id.*角色/);
+  await assert.rejects(() => executeTool(ctx, 'create_asset', { category: 'costume', name: '进城旧衣', parent_id: scene.id }), /parent_id.*角色/);
+  await assert.rejects(() => executeTool(ctx, 'create_asset', { category: 'costume', name: '进城旧衣', parent_id: 'no-such' }), /parent_id.*角色/);
   const p2 = mkProject('工具变体父项目2');
   const ch2 = Assets.create(p2.id, { category: 'character', name: '韩梅梅' });
-  await assert.rejects(() => runTool(ctx, 'create_asset', { category: 'costume', name: '进城旧衣', parent_id: ch2.id }), /parent_id.*角色/);
+  await assert.rejects(() => executeTool(ctx, 'create_asset', { category: 'costume', name: '进城旧衣', parent_id: ch2.id }), /parent_id.*角色/);
   // 合法：带本项目角色 → 落库且 parent_id 真的写进去（refs.js 按它映射角色）
-  const ok = JSON.parse(await runTool(ctx, 'create_asset', { category: 'costume', name: '进城旧衣', parent_id: ch.id }));
+  const ok = JSON.parse(await executeTool(ctx, 'create_asset', { category: 'costume', name: '进城旧衣', parent_id: ch.id }));
   assert.equal(Assets.get(ok.id).parent_id, ch.id);
   assert.equal(ok.parent_id, ch.id);
   // 非变体分类带 parent_id → 拒（parent_id 会让 Assets.remove 把它级联删、usageOf 把它计成 children）
-  await assert.rejects(() => runTool(ctx, 'create_asset', { category: 'scene', name: '广场', parent_id: ch.id }), /parent_id 只能用于/);
+  await assert.rejects(() => executeTool(ctx, 'create_asset', { category: 'scene', name: '广场', parent_id: ch.id }), /parent_id 只能用于/);
   assert.equal(Assets.list(p.id).filter((x) => x.name === '广场').length, 0);
   Projects.remove(p.id);
   Projects.remove(p2.id);
@@ -1483,16 +1506,16 @@ test('create_asset 工具：变体幂等去重按 parent_id 区分（不同角�
   const a = Assets.create(p.id, { category: 'character', name: '甲' });
   const b = Assets.create(p.id, { category: 'character', name: '乙' });
   const ctx = createToolRuntime({ projectId: p.id });
-  const r1 = JSON.parse(await runTool(ctx, 'create_asset', { category: 'costume', name: '旧衣', parent_id: a.id }));
-  const r2 = JSON.parse(await runTool(ctx, 'create_asset', { category: 'costume', name: '旧衣', parent_id: b.id }));
+  const r1 = JSON.parse(await executeTool(ctx, 'create_asset', { category: 'costume', name: '旧衣', parent_id: a.id }));
+  const r2 = JSON.parse(await executeTool(ctx, 'create_asset', { category: 'costume', name: '旧衣', parent_id: b.id }));
   assert.notEqual(r1.id, r2.id, '不同角色的同名服装必须各自成行（只按 name 复用会挂到别的角色上）');
   assert.equal(r1.reused, undefined);
-  const r3 = JSON.parse(await runTool(ctx, 'create_asset', { category: 'costume', name: '旧衣', parent_id: a.id }));
+  const r3 = JSON.parse(await executeTool(ctx, 'create_asset', { category: 'costume', name: '旧衣', parent_id: a.id }));
   assert.equal(r3.id, r1.id, '同一角色重复建必须复用');
   assert.equal(r3.reused, true);
   // 非变体去重不受影响（同名复用，不带 parent 维度）
-  const s1 = JSON.parse(await runTool(ctx, 'create_asset', { category: 'scene', name: '街道' }));
-  const s2 = JSON.parse(await runTool(ctx, 'create_asset', { category: 'scene', name: '街道' }));
+  const s1 = JSON.parse(await executeTool(ctx, 'create_asset', { category: 'scene', name: '街道' }));
+  const s2 = JSON.parse(await executeTool(ctx, 'create_asset', { category: 'scene', name: '街道' }));
   assert.equal(s1.id, s2.id);
   Projects.remove(p.id);
 });
@@ -1503,12 +1526,12 @@ test('generate_asset_from_reference 工具：变体缺 parent_id 在落盘/出�
   const ref = core.ReferenceImages.create(p.id, { name: 'r', image_path: 'references/r.png', mode: 'reference' });
   const ctx = createToolRuntime({ projectId: p.id });
   await assert.rejects(
-    () => runTool(ctx, 'generate_asset_from_reference', { reference_id: ref.id, category: 'costume', name: '旧衣' }),
+    () => executeTool(ctx, 'generate_asset_from_reference', { reference_id: ref.id, category: 'costume', name: '旧衣' }),
     /parent_id.*角色/,
   );
   assert.equal(Assets.list(p.id).filter((x) => x.category === 'costume').length, 0, '规则校验必须发生在 Assets.create / 出图之前');
   await assert.rejects(
-    () => runTool(ctx, 'generate_asset_from_reference', { reference_id: ref.id, category: 'scene', name: '广场', parent_id: ch.id }),
+    () => executeTool(ctx, 'generate_asset_from_reference', { reference_id: ref.id, category: 'scene', name: '广场', parent_id: ch.id }),
     /parent_id 只能用于/,
   );
   Projects.remove(p.id);

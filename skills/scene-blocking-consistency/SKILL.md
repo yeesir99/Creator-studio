@@ -45,6 +45,46 @@ description: 人物/道具站位一致性：为每个场景建立「站位表」
 5. **换位/走位必须显式交代**：若剧情要求角色换位（起身、走到窗边、绕到对方身后等），必须在该镜头的 `sub_shots` 里写清「起点→路径→终点」，并**更新站位表**为新站位；换位之后的镜头沿用新站位。
 6. **镜头间上下文承接（先判断转场，再决定是否参考）**：写分镜 N 前，先比较它与分镜 N-1 的 `scene_name`/场景头与时间——**同一场景且时间连续 → 必须参考站位**：分镜 N 起幅 = 分镜 N-1 落幅（角色左右方位、朝向、道具位置、动作方向一致）；**发生转场（场景头变化/地点切换/时间跳跃/淡入黑场等）→ 不参考上一镜位置**，为新场景重建站位表。
 
+## 结构化连续性状态（应用内分镜工具）
+
+在本项目中，除 bible 站位表与文字分镜外，每条新分镜还必须写入 `set_storyboard.continuity`，供渲染前程序化对账：
+
+```json
+{
+  "scene_key": "stable-scene-id",
+  "transition": "continuous",
+  "entry_state": {
+    "characters": {
+      "character_asset_id": {
+        "world_pos": "beside the west side of the table",
+        "screen_pos": "screen-left",
+        "facing": "screen-right",
+        "view_target": "character-2",
+        "held_props": ["prop_asset_id"],
+        "presence": "in-frame"
+      }
+    },
+    "props": {
+      "prop_asset_id": {
+        "anchor": "center of the table",
+        "holder": "character_asset_id",
+        "hand": "right",
+        "state": "held"
+      }
+    },
+    "axis": { "line": "character-1 to character-2", "camera_side": "south" },
+    "lighting": { "direction": "window from camera-left", "color": "warm", "quality": "soft" }
+  },
+  "exit_state": "same shape as entry_state",
+  "changes": []
+}
+```
+
+- `transition=continuous` 时，当前镜 `entry_state` 必须与上一镜 `exit_state` 一致；位置或持有状态变化会被视频预检拦截。
+- 镜头内确实发生走位/递物/道具变化时，更新 `exit_state`，并在 `changes` 里写 `entity`、`id`、`reason`，描述起点、路径和终点。
+- 人物/道具离开画面时不要删除状态项，写 `presence=offscreen`；若彻底转场，使用 `new_scene` / `time_jump`。
+- 历史分镜没有该字段时会显示“连续性未验证”警告。文字规则和结构化状态检查都不能代替对生成视频逐帧的视觉验收。
+
 ## 执行步骤
 
 ### 1. 拆分镜前：建立/读取站位表

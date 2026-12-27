@@ -137,7 +137,7 @@ const buddy = isBuddyEnabled()
 import thinkback from './commands/thinkback/index.js'
 import thinkbackPlay from './commands/thinkback-play/index.js'
 import permissions from './commands/permissions/index.js'
-import plan from './commands/plan/index.js'
+// The upstream Plan command source is not included in this vendored mirror.
 import fast from './commands/fast/index.js'
 import passes from './commands/passes/index.js'
 import privacySettings from './commands/privacy-settings/index.js'
@@ -376,7 +376,6 @@ const COMMANDS = memoize((): Command[] => [
   thinkback,
   thinkbackPlay,
   permissions,
-  plan,
   privacySettings,
   hooks,
   exportCommand,
@@ -686,7 +685,6 @@ export const REMOTE_SAFE_COMMANDS: Set<Command> = new Set([
   btw, // Quick note
   feedback, // Send feedback
   goal, // Manage session goal continuation
-  plan, // Plan mode toggle
   keybindings, // Keybinding management
   statusline, // Status line toggle
   stickers, // Stickers
