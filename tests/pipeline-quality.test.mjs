@@ -83,3 +83,20 @@ test('首尾帧模式允许提示词和文字画面描述为空，但需要两�
   });
   assert.equal(result.issues.length, 0);
 });
+
+test('旧分镜未指定 mode 且不绑定媒体时兼容自动文生视频', () => {
+  const result = inspectVideoReadiness({
+    shots: [{ id: 'x9', idx: 9, status: 'pending', visual: '主角站在雨中', video_prompt: 'A cinematic shot of a person in the rain' }],
+    assets: [],
+  });
+  assert.equal(result.issues.length, 0);
+});
+
+test('已有视频提示词时画面 visual 可为空，引用图片仍需有效', () => {
+  const result = inspectVideoReadiness({
+    shots: [{ id: 'x10', idx: 10, status: 'pending', mode: 'image', reference_image_path: 'ref/img.png', visual: '', video_prompt: 'A person slowly turns toward camera' }],
+    assets: [],
+    hasFile: (rel) => rel === 'ref/img.png',
+  });
+  assert.equal(result.issues.length, 0);
+});
