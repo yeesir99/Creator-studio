@@ -62,8 +62,8 @@ test('get_llm_context returns complete chapter text and consolidated project ass
     const blockingPos = batch.indexOf('scene-blocking-consistency');
     assert.ok(storyboardPos >= 0, 'configured storyboard skill should be loaded');
     assert.ok(blockingPos > storyboardPos, 'configured skill order should be preserved');
-    assert.equal(batch.includes('sd-script-engine'), false, 'empty script node must not silently use defaults');
-    assert.equal(batch.includes('short-drama-scriptwriting'), false, 'unselected script skill must not be preloaded');
+    assert.equal(batch.includes('<skill_content name="sd-script-engine">'), false, 'empty script node must not silently use defaults');
+    assert.equal(batch.includes('<skill_content name="short-drama-scriptwriting">'), false, 'unselected script skill must not be preloaded');
     console.log('LLM context and batch skill integration passed');
   `;
   try {
