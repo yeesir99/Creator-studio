@@ -69,11 +69,11 @@ test('可用资产名称或稳定 ID 绑定正确分类的项目资产', () => {
   ];
   assert.deepEqual(
     resolveStoryboardAssetRefs(['主角', 'c1'], { assets, category: 'character', field: '人物' }),
-    { ids: ['c1', 'c1'], issues: [] },
+    { ids: ['c1'], issues: [] },
   );
   assert.deepEqual(
     resolveStoryboardAssetRefs(['主角音色', 'v1'], { assets, category: ['voice', 'music', 'sfx'], field: '音频' }),
-    { ids: ['v1', 'v1'], issues: [] },
+    { ids: ['v1'], issues: [] },
   );
 });
 
@@ -90,7 +90,7 @@ test('错分类、悬空 ID/名称和同名歧义均返回明确错误，不静�
   });
   assert.equal(result.ids.length, 0);
   assert.ok(result.issues.some((x) => /分类不匹配/.test(x)));
-  assert.ok(result.issues.some((x) => /未找到资产/.test(x)));
+  assert.ok(result.issues.some((x) => /未找到同名资产/.test(x)));
   assert.ok(result.issues.some((x) => /不唯一/.test(x)));
 });
 
