@@ -35,14 +35,14 @@ function inspect(file, scope, output) {
   output.push({ path: relative, name: meta.name || '', scope });
 }
 
-function walkEmbedded(dir) {
+function walkEmbedded(dir, depth = 0) {
   let entries = [];
   try { entries = fs.readdirSync(dir, { withFileTypes: true }); }
   catch (error) { problems.push(`cannot read ${dir}: ${error.message}`); return; }
   for (const entry of entries) {
     const abs = path.join(dir, entry.name);
-    if (entry.isDirectory() && !['node_modules', '.git', 'vendor'].includes(entry.name)) walkEmbedded(abs);
-    else if (entry.isFile() && entry.name === 'SKILL.md') inspect(abs, 'embedded', embedded);
+    if (entry.isDirectory() && !['node_modules', '.git', 'vendor'].includes(entry.name)) walkEmbedded(abs, depth + 1);
+    else if (depth > 0 && entry.isFile() && entry.name === 'SKILL.md') inspect(abs, 'embedded', embedded);
   }
 }
 
