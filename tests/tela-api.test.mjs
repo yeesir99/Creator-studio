@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeTelaBaseUrl, generateTelaImage, createTelaVideo } from '../lib/core/tela.js';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { normalizeTelaBaseUrl, generateTelaImage, createTelaVideo, generateTelaVideoTask } from '../lib/core/tela.js';
 
 test('normalizeTelaBaseUrl removes trailing slash and optional /v1 suffix', () => {
   assert.equal(normalizeTelaBaseUrl('http://localhost:8765/'), 'http://localhost:8765');
@@ -43,4 +46,92 @@ test('Tela image task maps prompt, dimensions and base64 output', async () => {
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+test('Tela image edit adapter sends a local reference image as multipart and normalizes output', async () => {
+  const { generateTelaImageEditTask } = await import('../lib/core/backend.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tela-edit-test-'));
+  const imagePath = path.join(dir, 'reference.png');
+  fs.writeFileSync(imagePath, Buffer.from('fake-png'));
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    assert.match(String(url), /\/v1\/images\/edits$/);
+    assert.ok(init.body instanceof FormData);
+    assert.equal(init.body.get('prompt'), 'keep the face, change the coat');
+    assert.equal(init.body.get('image').name, 'reference.png');
+    return new Response(JSON.stringify({ data: [{ b64_json: Buffer.from('edited-image').toString('base64') }] }), { status: 200 });
+  };
+  try {
+    const result = await generateTelaImageEditTask({ tela: { baseUrl: 'http://localhost:8765', imageTimeoutMs: 5000, imageModel: 'edit-model' } },
+      [imagePath], { positive_prompt: 'keep the face, change the coat', seed: 7 });
+    assert.equal(result.outputs[0].kind, 'images');
+    assert.equal(Buffer.from(result.outputs[0].telaBase64, 'base64').toString(), 'edited-image');
+  } finally {
+    globalThis.fetch = originalFetch;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Tela video adapter submits image refs, polls async task and returns downloadable video ID', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tela-video-test-'));
+  const imagePath = path.join(dir, 'first.png');
+  fs.writeFileSync(imagePath, Buffer.from('fake-image'));
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    calls.push({ url: String(url), method: init.method || 'GET' });
+    if (String(url).endsWith('/v1/videos') && init.method === 'POST') {
+      const body = JSON.parse(init.body);
+      assert.equal(body.prompt, 'A cinematic tracking shot');
+      assert.equal(body.mode, 'image');
+      assert.equal(body.refs.length, 1);
+      assert.match(body.refs[0].data, /^data:image\/png;base64,/);
+      return new Response(JSON.stringify({ id: 'video-123', status: 'queued' }), { status: 202 });
+    }
+    if (String(url).endsWith('/v1/videos/video-123')) {
+      return new Response(JSON.stringify({ id: 'video-123', status: 'completed', video_url: 'https://media.invalid/video.mp4' }), { status: 200 });
+    }
+    throw new Error('unexpected mock URL: ' + url);
+  };
+  try {
+    const result = await generateTelaVideoTask({ baseUrl: 'http://localhost:8765', videoTimeoutMs: 2000, videoPollIntervalMs: 250 },
+      { mode: 'image', positive_prompt: 'A cinematic tracking shot', seconds: 5,
+        references: [{ type: 'image', localPath: imagePath, label: 'opening frame' }] }, { isAborted: () => false });
+    assert.equal(result.outputs[0].kind, 'videos');
+    assert.equal(result.outputs[0].telaVideoId, 'video-123');
+    assert.equal(result.outputs[0].telaUrl, 'https://media.invalid/video.mp4');
+    assert.equal(calls.filter((c) => c.method === 'GET').length, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Tela video adapter cancels remote task when caller aborts', async () => {
+  let aborted = false;
+  let deleted = false;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (String(url).endsWith('/v1/videos') && init.method === 'POST') {
+      aborted = true;
+      return new Response(JSON.stringify({ id: 'cancel-me', status: 'queued' }), { status: 202 });
+    }
+    if (String(url).endsWith('/v1/videos/cancel-me') && init.method === 'DELETE') {
+      deleted = true;
+      return new Response('{}', { status: 200 });
+    }
+    throw new Error('unexpected mock URL: ' + url);
+  };
+  try {
+    await assert.rejects(() => generateTelaVideoTask({ baseUrl: 'http://localhost:8765', videoTimeoutMs: 2000, videoPollIntervalMs: 250 },
+      { mode: 'text', positive_prompt: 'A slow pan' }, { isAborted: () => aborted }), /已取消/);
+    assert.equal(deleted, true);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test('Tela video adapter rejects audio/video refs rather than silently dropping them', async () => {
+  await assert.rejects(() => generateTelaVideoTask({}, {
+    mode: 'reference', positive_prompt: 'scene', references: [{ type: 'audio', filename: '/tmp/voice.wav' }],
+  }), /仅支持图片参考/);
 });
