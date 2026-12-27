@@ -133,7 +133,7 @@
 - 生成：`mode`、`first_frame_path`、`last_frame_path`、`reference_image_path`、`video_prompt`。
 - 连续性与审核：`continuity_constraints`、`quality_status`、`quality_notes`。
 
-这些字段应在写入仓库分镜表前转换到现有 schema；技能可以保留额外的专业字段，但不得互相覆盖或伪造生产状态。
+这些字段应在写入仓库分镜表前转换到现有 schema；技能可以保留额外的专业字段，但不得互相覆盖或伪造生产状态。 当前已落地的 `storyboard-contract.js` V1 只校验并映射现有 shots 存储字段（含模式、时长、镜头描述和资产引用）；`beat/framing/angle/camera_motion/blocking/continuity_constraints/quality_status/quality_notes` 仍是下一阶段扩展目标，尚未作为独立列或 `storyboard_meta` 持久化。
 
 ### 3.3 提示词专业边界
 
