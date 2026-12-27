@@ -144,3 +144,24 @@ test('MiniMaxH3Easy 只接受连续占位符，不允许混用官方引用标签
   assert.ok(issues.some((issue) => issue.code === 'mixed-reference-syntax'));
   assert.ok(issues.some((issue) => issue.code === 'reference-index-mismatch'));
 });
+
+test('官方 FL2VA 必须按 Picture 1 起点、Picture 2 终点顺序声明对齐时间', () => {
+  const prompt = [
+    'How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 3) aligns with the 5.13-second mark of the target video.',
+    'integrated_multimodal_description: [Shot 1] A continuous action connects the first frame to the last.',
+    'overall_soundscape: Wind and footsteps.',
+    'non_diegetic_music: N/A',
+  ].join('\n\n');
+  assert.equal(inspectH3PromptFormat(prompt, { profile: 'official', mode: 'fl2va' }).issues.length, 0);
+  const bad = prompt.replace('Picture 1 (from Shot 1) aligns with the 0.00-second mark', 'Picture 1 (from Shot 1) aligns with the 2.00-second mark');
+  assert.ok(inspectH3PromptFormat(bad, { profile: 'official', mode: 'fl2va' }).issues.some((issue) => issue.code === 'missing-fl2va-alignment'));
+});
+
+test('官方格式不能夹带本地 Easy 工作流占位符', () => {
+  const prompt = [
+    'integrated_multimodal_description: A scene using __MINIMAX_H3_REF_1__.',
+    'overall_soundscape: Room tone.',
+    'non_diegetic_music: N/A',
+  ].join('\n\n');
+  assert.ok(inspectH3PromptFormat(prompt, { profile: 'official', mode: 't2va' }).issues.some((issue) => issue.code === 'adapter-marker-in-official-prompt'));
+});
