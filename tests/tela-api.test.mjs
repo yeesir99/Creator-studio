@@ -169,13 +169,17 @@ test('Tela first-last mode maps two local images to ordered frames', async () =>
 test('Tela video artifact downloader fetches completed task content by task ID', async () => {
   const { downloadTaskOutput } = await import('../lib/core/backend.js');
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (url) => {
-    assert.match(String(url), /\/v1\/videos\/download-me\/content$/);
-    return new Response(Buffer.from('mock-mp4-bytes'), { status: 200, headers: { 'content-type': 'video/mp4' } });
+  const methods = [];
+  globalThis.fetch = async (url, init = {}) => {
+    methods.push(init.method || 'GET');
+    if (String(url).endsWith('/v1/videos/download-me/content')) return new Response(Buffer.from('mock-mp4-bytes'), { status: 200, headers: { 'content-type': 'video/mp4' } });
+    if (String(url).endsWith('/v1/videos/download-me') && init.method === 'DELETE') return new Response('{}', { status: 200 });
+    throw new Error('unexpected mock URL: ' + url);
   };
   try {
     const buf = await downloadTaskOutput({ tela: { baseUrl: 'http://localhost:8765' } }, { kind: 'videos', telaVideoId: 'download-me' });
     assert.equal(buf.toString(), 'mock-mp4-bytes');
+    assert.deepEqual(methods, ['GET', 'DELETE']);
   } finally { globalThis.fetch = originalFetch; }
 });
 
