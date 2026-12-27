@@ -16,6 +16,7 @@ test('get_llm_context returns complete chapter text and consolidated project ass
     import { createToolRuntime, runTool } from './lib/agent/tools.js';
 
     const novel = '完整章节正文'.repeat(1500);
+    const chapterScript = ['第1场', '主角：你好。'].join(String.fromCharCode(10));
     const project = Projects.create({
       name: 'LLM context integration',
       idea: 'project premise',
