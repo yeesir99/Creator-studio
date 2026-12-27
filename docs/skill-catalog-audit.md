@@ -31,6 +31,7 @@
 | `micro-drama-creator` | 短剧/漫剧创作全流程助手 | 通用轻量创作入口，不取代仓库执行总控 |
 | `3d-animation-short-generator` | 3D 动画短片从 brief 到成片 | 保留为明确 3D 动画垂直总控 |
 | `cinematic-ai-comic-director` | 影视级漫剧完整物料和镜头库 | 专项导演方案；与其他漫剧总控存在职责重叠 |
+| `comic-drama-generator` | 3D 漫剧脚本、角色/场景提示词 | 专项漫剧生成方案；与其他漫剧总控重叠，按用户指定调用 |
 | `0715-scriptwriter` | 70–90 集长篇短剧/漫剧剧本 | 仅在指定 0715 格式/长篇集数时优先 |
 
 ### B. 编剧、改编和叙事能力
@@ -92,7 +93,7 @@
 | `paper-collage-explainer-generator` | 纸拼贴科普/观点解释片 |
 | `papercraft-stop-motion-explainer` | 纸艺定格动画解释片 |
 | `co-op-game-intro-generator` | 双人合作游戏开场/UI 动画 |
-| `music-video-subtitle-generator` | 音乐视频/字幕视觉（亦属于音画类） |
+| `music-video-subtitle-generator` | —（已在音画类列出；同时属于垂直视频形态） |
 | `lemo-opuscar` | 代码渲染风格视频，不依赖 ComfyUI |
 
 ### G. 质检、研究和公共工具
@@ -103,7 +104,7 @@
 | `sd-recon-engine` | 题材/竞品/爆款采风和证据分级 |
 | `multi-search-engine` | 多搜索引擎检索、去重、交叉验证 |
 
-注：`music-video-subtitle-generator` 横跨垂直生产和音画两类，此处只列一次实际文件，不代表强制单一分类。
+注：`music-video-subtitle-generator` 横跨垂直生产和音画两类，只按音画类统计一次。
 
 ## 3. 主要重叠与建议处理
 
