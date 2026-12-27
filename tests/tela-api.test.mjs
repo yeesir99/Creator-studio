@@ -41,7 +41,7 @@ test('Tela image task maps prompt, dimensions and base64 output', async () => {
     const result = await generateTelaImageTask({
       tela: { baseUrl: 'http://localhost:8765', imageTimeoutMs: 5000, imageModel: 'test-model' },
     }, { kind: 't2i' }, { positive_prompt: 'a red fox', width: 1024, height: 768, seed: 42 });
-    assert.equal(result.outputs[0].kind, 'image');
+    assert.equal(result.outputs[0].kind, 'images');
     assert.equal(Buffer.from(result.outputs[0].telaBase64, 'base64').toString(), 'image-bytes');
   } finally {
     globalThis.fetch = originalFetch;
