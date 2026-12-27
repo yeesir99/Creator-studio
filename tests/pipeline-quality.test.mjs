@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { inspectVideoReadiness, assertVideoReadiness } from '../lib/agent/pipeline-quality.js';
+import { inspectVideoReadiness, assertVideoReadiness, assertRenderedVideoInfo } from '../lib/agent/pipeline-quality.js';
 
 const assets = [
   { id: 'c1', category: 'character', name: '主角', image_path: 'assets/c1.png', status: 'done' },
@@ -66,4 +66,11 @@ test('首尾帧模式必须同时具有首帧与尾帧文件', () => {
     hasFile: (rel) => rel === 'frames/first.png',
   });
   assert.ok(result.issues.some((x) => x.code === 'missing-尾帧'));
+});
+
+test('渲染产物必须具备有效视频流、尺寸与时长', () => {
+  assert.deepEqual(assertRenderedVideoInfo({ width: 1920, height: 1080, duration: 5.2, fps: 24, hasAudio: true }), {
+    width: 1920, height: 1080, duration: 5.2, fps: 24, hasAudio: true,
+  });
+  assert.throws(() => assertRenderedVideoInfo({ width: 0, height: 1080, duration: 0 }), (error) => error.code === 'RENDER_OUTPUT_INVALID' && error.issues.length === 2);
 });
