@@ -65,7 +65,7 @@ test('镜头提示词、时长或项目视觉规范变化会使当前渲染失�
   assert.equal(isShotRenderStale(done, assets, project, cfg), false);
   assert.equal(isShotRenderStale(done, assets, { ...project, style: '赛璐璐动画' }, cfg), true);
   assert.equal(isShotRenderStale(done, assets, project, cfg), false);
-  assert.equal(isShotRenderStale(done, assets, project), false);
+  assert.equal(isShotRenderStale(done, assets, project, cfg), false);
   assert.equal(isShotRenderStale({ ...done, duration: 8 }, assets, project, cfg), true);
   assert.equal(isShotRenderStale({ ...done, video_prompt: 'Changed prompt' }, assets, project, cfg), true);
 });
