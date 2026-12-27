@@ -47,13 +47,14 @@ test('拒绝非数组、空数组、未知字段和非对象镜头', () => {
 test('拒绝错误字段类型、非数组资产引用、非法镜号和非法模式', () => {
   const issues = validateStoryboardBatch([{
     ...validShot,
-    idx: 1.5,
+    idx: 0,
     visual: { text: 'not a string' },
     characters: '主角',
     duration: '五秒',
     mode: 'mystery',
   }], { validModes });
   assert.ok(issues.some((x) => /idx 必须是/.test(x)));
+  assert.deepEqual(validateStoryboardBatch([{ ...validShot, idx: 4.7 }], { validModes }), [], '小数镜号由写入层截断兼容');
   assert.ok(issues.some((x) => /visual 必须是字符串/.test(x)));
   assert.ok(issues.some((x) => /characters 必须是字符串数组/.test(x)));
   assert.ok(issues.some((x) => /duration 必须是数字/.test(x)));
