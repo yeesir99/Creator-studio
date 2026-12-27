@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 test('技能审计脚本能解析运行时与嵌入式技能，并隔离同名包技能', () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ic-skill-audit-'));
