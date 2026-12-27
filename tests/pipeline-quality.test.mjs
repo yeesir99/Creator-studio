@@ -100,3 +100,33 @@ test('已有视频提示词时画面 visual 可为空，引用图片仍需有效
   });
   assert.equal(result.issues.length, 0);
 });
+
+test('未指定 mode 且没有媒体绑定时兼容文生视频，但音频单独绑定不能伪装成文生', () => {
+  const textShot = inspectVideoReadiness({
+    shots: [{ id: 'x11', idx: 11, status: 'pending', mode: '', visual: '空旷街道', video_prompt: 'A quiet empty street' }],
+    assets: [],
+  });
+  assert.equal(textShot.issues.length, 0);
+
+  const audioOnly = inspectVideoReadiness({
+    shots: [{ id: 'x12', idx: 12, status: 'pending', mode: '', audio_ids: ['a1'], visual: '角色说话', video_prompt: 'A person speaks' }],
+    assets: [{ id: 'a1', category: 'voice', name: '旁白', audio_path: 'audio/voice.wav', status: 'done' }],
+  });
+  assert.ok(audioOnly.issues.some((x) => x.code === 'missing-visual-reference'));
+});
+
+test('空 mode 的直接上传参考图和首尾帧路径会按相应模式验收', () => {
+  const image = inspectVideoReadiness({
+    shots: [{ id: 'x13', idx: 13, status: 'pending', mode: '', reference_image_path: 'uploads/ref.png', video_prompt: 'A close-up shot' }],
+    assets: [],
+    hasFile: (rel) => rel === 'uploads/ref.png',
+  });
+  assert.equal(image.issues.length, 0);
+
+  const firstLast = inspectVideoReadiness({
+    shots: [{ id: 'x14', idx: 14, status: 'pending', mode: '', first_frame_path: 'uploads/first.png', last_frame_path: 'uploads/last.png', visual: '', video_prompt: '' }],
+    assets: [],
+    hasFile: (rel) => rel === 'uploads/first.png' || rel === 'uploads/last.png',
+  });
+  assert.equal(firstLast.issues.length, 0);
+});
