@@ -126,3 +126,26 @@ test('仅修改尚未重新生成的资产图片提示词，不会误触发视�
   const changedPrompt = assets.map((asset) => asset.id === 'char-1' ? { ...asset, prompt: 'new prompt', prompt_used: 'old prompt' } : asset);
   assert.equal(isShotRenderStale(done, changedPrompt, project, cfg), false);
 });
+
+test('视频工作流槽位或候选数量变化会使分镜渲染指纹失效', () => {
+  const done = renderedShot();
+  assert.equal(isShotRenderStale(done, assets, project, cfg), false);
+
+  const changedVideoWorkflow = {
+    ...cfg,
+    workflows: { r2v: { id: 'custom-video-v2' } },
+  };
+  assert.equal(isShotRenderStale(done, assets, project, changedVideoWorkflow), true);
+
+  const changedImageWorkflowOnly = {
+    ...cfg,
+    workflows: { qwen_t2i: { id: 'custom-image-v2' } },
+  };
+  assert.equal(isShotRenderStale(done, assets, project, changedImageWorkflowOnly), false);
+
+  const changedCandidates = {
+    ...cfg,
+    generation: { videosPerShot: 3 },
+  };
+  assert.equal(isShotRenderStale(done, assets, project, changedCandidates), true);
+});
