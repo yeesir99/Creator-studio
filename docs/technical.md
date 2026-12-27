@@ -126,6 +126,8 @@ pnpm run build && pnpm start  # 生产模式
 
 配置保存在根目录 config.json（不入库）。生成参数（超时分钟、并发、释放频率）可直接编辑 config.json 的 `generation` 节。
 
+`generation.requireVoiceReference` 默认为 `false`：MiniMax H3 在没有独立 Qwen3-TTS `voice_ref` 时仍可继续生成视频，缺少独立音色只作为质量增强项；如果项目要求所有角色必须使用预先设计的专属音色，将其设为 `true`，视频阶段会在音色待办未清空时阻止开跑。
+
 ### 数据库：SQLite / PostgreSQL
 
 默认用 SQLite（`data/ic.db`），零安装、直接启动。正式部署可以换成 PostgreSQL，**两套库共用同一份表结构**，业务代码不需要改。
