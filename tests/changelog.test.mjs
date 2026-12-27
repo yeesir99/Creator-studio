@@ -51,7 +51,7 @@ function runStoryboard(ctx, args) {
       },
     };
   }) : args?.shots;
-  return runStoryboard(ctx, { ...args, shots });
+  return runTool(ctx, 'set_storyboard', { ...args, shots });
 }
 
 test('DB 落在临时目录（不碰真实 data/ic.db）', () => {
