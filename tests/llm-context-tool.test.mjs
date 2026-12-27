@@ -37,6 +37,7 @@ test('get_llm_context returns complete chapter text and consolidated project ass
       scene_name: '室内',
       visual: '主角站在窗边',
       video_prompt: 'A cinematic shot',
+      continuity: { scene_key: 'room', transition: 'new_scene', entry_state: {}, exit_state: {}, changes: [] },
     });
 
     const ctx = createToolRuntime({ projectId: project.id, chapter: '第1章', renderDisabled: true });
@@ -49,6 +50,7 @@ test('get_llm_context returns complete chapter text and consolidated project ass
     assert.equal(result.assets.find((item) => item.id === asset.id).prompt, 'locked canonical prompt');
     assert.equal(result.assets.find((item) => item.id === asset.id).prompt_locked, 1);
     assert.equal(result.shots.find((item) => item.id === shot.id).has_prompt, true);
+    assert.deepEqual(result.shots.find((item) => item.id === shot.id).continuity, shot.continuity);
 
     // The skill loader must honor exactly the selected node configuration and keep its order.
     ctx.cfg.skillPipeline = {
