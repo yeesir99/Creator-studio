@@ -1,17 +1,21 @@
 {
-  "name": "infinite-creation",
+  "name": "creator-studio",
+  "productName": "Creator Studio",
   "private": true,
   "version": "0.1.0",
   "license": "PolyForm-Noncommercial-1.0.0",
   "author": "SwotAtmk",
   "type": "module",
   "packageManager": "pnpm@11.7.0",
+  "main": "electron/main.cjs",
   "scripts": {
     "postinstall": "node scripts/ensure-agent.mjs",
     "build:agent": "node scripts/ensure-agent.mjs",
     "dev": "node scripts/dev.mjs",
     "prod": "NODE_ENV=production node --max-old-space-size=8192 server.js",
     "build": "next build",
+    "exe:dev": "electron .",
+    "exe:build": "electron-builder --win nsis",
     "db:migrate": "node scripts/db-migrate.mjs",
     "start": "NODE_ENV=production node --max-old-space-size=8192 server.js",
     "install:skills": "node scripts/install-skills.mjs",
@@ -35,6 +39,7 @@
     "adm-zip": "0.6.1",
     "autoprefixer": "^10.6.1",
     "clsx": "^2.1.1",
+    "electron-updater": "^6.8.11",
     "lucide-react": "^0.468.0",
     "next": "^15.1.6",
     "pg": "^8.23.1",
@@ -44,5 +49,80 @@
     "tailwindcss": "^3.4.19",
     "three": "0.187.0",
     "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.yeesir99.creatorstudio",
+    "productName": "Creator Studio",
+    "asar": false,
+    "npmRebuild": false,
+    "compression": "normal",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "server.js",
+      "next.config.mjs",
+      "package.json",
+      "config.example.json",
+      "electron/**/*",
+      "app/**/*",
+      "lib/**/*",
+      "public/**/*",
+      "skills/**/*",
+      "harness-skills/**/*",
+      "workflows/**/*",
+      "comfyui_original_workflows/**/*",
+      "comfy-workflow.json",
+      "images/**/*",
+      "scripts/**/*",
+      ".next/**/*",
+      "!.next/cache/**/*",
+      "vendor/openclaude/dist/**/*",
+      "vendor/openclaude/package.json",
+      "!**/*.map"
+    ],
+    "extraResources": [
+      {
+        "from": "build/runtime",
+        "to": "runtime",
+        "filter": [
+          "node.exe"
+        ]
+      }
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "yeesir99",
+        "repo": "Creator-studio",
+        "releaseType": "release"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "Creator-Studio-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Creator Studio",
+      "deleteAppDataOnUninstall": false
+    }
   }
 }

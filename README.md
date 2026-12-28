@@ -94,6 +94,16 @@ pnpm build
 
 更多启动方式（Studio / 经典界面分别启动、Docker、数据库与 ComfyUI 配置）见[技术文档](docs/technical.md)与 [DOCKER.md](DOCKER.md)。
 
+## Windows 安装包（EXE）与自动更新
+
+不想装 Node/pnpm 的话，直接到 [Releases](https://github.com/yeesir99/Creator-studio/releases) 下载 `Creator-Studio-Setup-x.y.z.exe`，安装后从桌面或开始菜单启动。
+
+- **程序结构**：Electron 外壳 + 随包携带的 Node 运行时 + 打包好的 Next 生产构建，安装后双击即用（首次启动需要几秒）。
+- **数据位置**：`%APPDATA%\Creator Studio\`（`config.json`、`data\`、`logs\`）；首次启动会把 `config.example.json` 复制过去，在设置页填 LLM Key、ComfyUI/Tela 地址即可，升级不会覆盖配置与项目数据。
+- **自动更新**：程序启动 5 秒后检查一次，之后每 4 小时检查一次 GitHub Releases 的 `latest.yml`；发现新版本弹窗询问 → 下载（标题栏显示进度）→ 下载完成后再询问「立即重启并安装 / 退出时安装」。也可以在菜单 **帮助 → 检查更新** 手动触发。
+- **发版方式**：改 `package.json` 的 `version`，然后 `git tag vX.Y.Z && git push origin vX.Y.Z`，`.github/workflows/release-exe.yml` 会自动在 Windows 上构建并发布 exe、`latest.yml` 与 blockmap（也可在 Actions 里手动 `workflow_dispatch`，可填版本号）。
+- **本地打包**：`pnpm build` 后把 `node.exe` 放到 `build/runtime/node.exe`，再 `pnpm exec electron-builder --win nsis`。
+
 ## 配置
 
 `config.json`（从 `config.example.json` 复制）：
