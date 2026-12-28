@@ -213,6 +213,7 @@ test('项目上下文按 key 合并：晚写的键不会覆盖早写的键', () 
 test('local MiniMax H3 video jobs opt into the durable queue without enabling it for other providers', () => {
   const native = { comfyui: { provider: 'native' } };
   assert.equal(localH3QueueEnabled(native, { kind: 'video', id: 'minimax_h3_r2v_gguf' }), true);
+  assert.equal(localH3QueueEnabled(native, { kind: 'r2v', id: 'minimax_h3_r2v_gguf', sourceFile: 'hyperflow_ref2v_clipproj_8b.json' }), true);
   assert.equal(localH3QueueEnabled({ ...native, generation: { localH3Queue: { enabled: false } } }, { kind: 'video', id: 'minimax_h3_r2v_gguf' }), false);
   assert.equal(localH3QueueEnabled({ comfyui: { provider: 'runninghub' } }, { kind: 'video', id: 'minimax_h3_r2v_gguf' }), false);
   assert.equal(localH3QueueEnabled(native, { kind: 'image', id: 'minimax_h3_t2i' }), false);
