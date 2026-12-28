@@ -44,6 +44,8 @@ export async function POST(req, { params }) {
       characters: Assets.list(id, 'character'),
       scenes: Assets.list(id, 'scene'),
       props: Assets.list(id, 'prop'),
+      costumes: Assets.list(id, 'costume'),
+      ages: Assets.list(id, 'age'),
     });
     lock = built.lock;
     assetLockErrors = built.errors;
