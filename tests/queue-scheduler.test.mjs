@@ -9,7 +9,7 @@ import path from 'node:path';
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ic-queue-'));
 process.env.IC_DATA_DIR = TMP;
 
-const { planDispatch, poolOfKind, localH3QueueEnabled } = await import('../lib/core/scheduler.js');
+const { planDispatch, poolOfKind, localH3QueueEnabled, queueDispatchEnabled } = await import('../lib/core/scheduler.js');
 const { Queue, Jobs, Projects } = await import('../lib/core/db.js');
 const { activeJobOfChapter, jobTouchesChapter } = await import('../lib/agent/job-runner.js');
 
@@ -217,4 +217,21 @@ test('local MiniMax H3 video jobs opt into the durable queue without enabling it
   assert.equal(localH3QueueEnabled({ ...native, generation: { localH3Queue: { enabled: false } } }, { kind: 'video', id: 'minimax_h3_r2v_gguf' }), false);
   assert.equal(localH3QueueEnabled({ comfyui: { provider: 'runninghub' } }, { kind: 'video', id: 'minimax_h3_r2v_gguf' }), false);
   assert.equal(localH3QueueEnabled(native, { kind: 'image', id: 'minimax_h3_t2i' }), false);
+});
+
+
+test('local H3 dispatch is independent of the RunningHub queue master switch', () => {
+  assert.equal(queueDispatchEnabled({
+    comfyui: { provider: 'native' },
+    generation: { queue: { enabled: false } },
+  }), true, '本地 H3 持久化队列不能被 RunningHub 总队列开关关闭');
+  assert.equal(queueDispatchEnabled({
+    comfyui: { provider: 'native' },
+    generation: { localH3Queue: { enabled: false } },
+  }), false, '本地 H3 专用开关应能关闭本地队列');
+  assert.equal(queueDispatchEnabled({
+    comfyui: { provider: 'runninghub' },
+    generation: { queue: { enabled: false } },
+  }), false, 'RunningHub 仍服从原有队列开关');
+  assert.equal(queueDispatchEnabled({ comfyui: { provider: 'runninghub' } }), true);
 });
