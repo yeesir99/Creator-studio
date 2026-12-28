@@ -16,6 +16,9 @@ export async function POST(req, { params }) {
   if (body.shot_ids !== undefined && (!Array.isArray(body.shot_ids) || body.shot_ids.some((item) => typeof item !== 'string'))) {
     return NextResponse.json({ error: 'shot_ids 必须是字符串数组' }, { status: 400 });
   }
+  if (body.model !== undefined && typeof body.model !== 'string') {
+    return NextResponse.json({ error: 'model 必须是字符串' }, { status: 400 });
+  }
 
   const allShots = Shots.list(id);
   const selectedIds = body.shot_ids ? new Set(body.shot_ids) : null;
@@ -37,6 +40,7 @@ export async function POST(req, { params }) {
     style: project.style || '',
     model: body.model || '',
     options: { requireScene: body.require_scene !== false },
+    assetLockErrors,
   });
 
   return NextResponse.json({

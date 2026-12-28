@@ -13,7 +13,7 @@ const source = {
   props: [{ id: 'p1', name: '铜怀表', description: '圆形黄铜怀表，表盖有划痕' }],
 };
 
-test('buildAssetLock creates a stable categorized snapshot from project assets', () => {
+test('buildAssetLock creates a categorized snapshot from project assets', () => {
   const { lock, errors } = buildAssetLock(source);
   assert.deepEqual(errors, []);
   assert.equal(lock.version, 1);
@@ -79,7 +79,20 @@ test('validateAndCompileShots returns aggregate gate results and compiled prompt
     ],
     lock,
   });
-  assert.deepEqual(result.summary, { total: 2, passed: 1, failed: 1 });
+  assert.deepEqual(result.summary, {
+    total: 2, passed: 1, failed: 1, assetLockErrors: 0, readyForProduction: false,
+  });
   assert.equal(result.results[0].compiled.sections.length, 7);
   assert.equal(result.results[1].validation.valid, false);
+});
+
+test('asset lock errors prevent production readiness even when every shot passes', () => {
+  const { lock } = buildAssetLock(source);
+  const result = validateAndCompileShots({
+    shots: [{ id: 'ok', duration: 8, visual: '动作', scene_ids: ['s1'] }],
+    lock,
+    assetLockErrors: [{ code: 'ASSET_NAME_AMBIGUOUS' }],
+  });
+  assert.equal(result.summary.failed, 0);
+  assert.equal(result.summary.readyForProduction, false);
 });
