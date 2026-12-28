@@ -5,6 +5,7 @@ import {
   compileSevenPartPrompt,
   validateAndCompileShots,
   validateShotAgainstAssetLock,
+  evaluateProductionRenderGate,
 } from '../lib/core/manhua-production.js';
 
 const source = {
@@ -146,4 +147,56 @@ test('adding an asset alone does not invalidate existing shots', async () => {
   const diff = compareAssetLocks({ fromLock: before, toLock: after });
   const impact = detectAffectedShots({ diff, shots: [{ id: 'shot-a', character_ids: [] }] });
   assert.equal(impact.summary.affectedShots, 0);
+});
+
+
+test('production render gate keeps legacy projects and initial locks compatible', () => {
+  const shot = { id: 'shot-a', character_ids: ['c1'] };
+  assert.equal(evaluateProductionRenderGate({ shots: [shot] }).allowed, true);
+  assert.equal(evaluateProductionRenderGate({
+    shots: [shot],
+    latestLock: { id: 'lock-1', snapshot: buildAssetLock({ characters: [{ id: 'c1', name: '角色' }] }).lock },
+  }).allowed, true);
+});
+
+test('production render gate blocks impacted shots without target-lock approval', () => {
+  const before = buildAssetLock({ characters: [{ id: 'c1', name: '角色', description: '黑发' }] }).lock;
+  const after = buildAssetLock({ characters: [{ id: 'c1', name: '角色', description: '银发' }] }).lock;
+  const input = {
+    shots: [{ id: 'shot-a', character_ids: ['c1'] }],
+    previousLock: { id: 'lock-1', snapshot: before },
+    latestLock: { id: 'lock-2', snapshot: after },
+  };
+  assert.equal(evaluateProductionRenderGate(input).allowed, false);
+  assert.equal(evaluateProductionRenderGate({ ...input, reviews: [{ shot_id: 'shot-a', decision: 'needs_changes' }] }).allowed, false);
+});
+
+test('production render gate allows only approval bound to the exact latest lock', () => {
+  const before = buildAssetLock({ characters: [{ id: 'c1', name: '角色', description: '黑发' }] }).lock;
+  const after = buildAssetLock({ characters: [{ id: 'c1', name: '角色', description: '银发' }] }).lock;
+  const base = {
+    shots: [{ id: 'shot-a', character_ids: ['c1'] }],
+    previousLock: { id: 'lock-1', snapshot: before },
+    latestLock: { id: 'lock-2', snapshot: after },
+  };
+  assert.equal(evaluateProductionRenderGate({ ...base, reviews: [{ shot_id: 'shot-a', decision: 'approved' }] }).allowed, true);
+  const newer = buildAssetLock({ characters: [{ id: 'c1', name: '角色', description: '金发' }] }).lock;
+  assert.equal(evaluateProductionRenderGate({
+    ...base,
+    latestLock: { id: 'lock-3', snapshot: newer },
+    reviews: [{ shot_id: 'shot-a', decision: 'approved' }],
+  }).allowed, false);
+});
+
+test('production render gate permanently blocks references to assets deleted in target lock', () => {
+  const before = buildAssetLock({ characters: [{ id: 'c1', name: '角色' }] }).lock;
+  const after = buildAssetLock({ characters: [] }).lock;
+  const result = evaluateProductionRenderGate({
+    shots: [{ id: 'shot-a', character_ids: ['c1'] }],
+    previousLock: { id: 'lock-1', snapshot: before },
+    latestLock: { id: 'lock-2', snapshot: after },
+    reviews: [{ shot_id: 'shot-a', decision: 'approved' }],
+  });
+  assert.equal(result.allowed, false);
+  assert.equal(result.blocked[0].blocking, true);
 });
