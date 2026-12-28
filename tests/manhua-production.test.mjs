@@ -96,3 +96,54 @@ test('asset lock errors prevent production readiness even when every shot passes
   assert.equal(result.summary.failed, 0);
   assert.equal(result.summary.readyForProduction, false);
 });
+
+
+test('compareAssetLocks reports added, removed and modified locked assets', async () => {
+  const { compareAssetLocks } = await import('../lib/core/manhua-production.js');
+  const before = buildAssetLock({
+    characters: [{ id: 'c1', name: '林澈', description: '黑发' }, { id: 'c2', name: '旧角色' }],
+    scenes: [{ id: 's1', name: '车站' }],
+  }).lock;
+  const after = buildAssetLock({
+    characters: [{ id: 'c1', name: '林澈', description: '银发' }, { id: 'c3', name: '新角色' }],
+    scenes: [{ id: 's1', name: '车站' }],
+  }).lock;
+  const diff = compareAssetLocks({ fromLock: before, toLock: after });
+  assert.deepEqual(diff.summary, { added: 1, removed: 1, modified: 1, unchanged: 1 });
+  assert.ok(diff.changes.some((item) => item.assetId === 'c1' && item.changedFields.includes('visualIdentity')));
+  assert.ok(diff.changes.some((item) => item.assetId === 'c2' && item.type === 'removed'));
+});
+
+test('detectAffectedShots maps modified and removed assets to referenced shots', async () => {
+  const { compareAssetLocks, detectAffectedShots } = await import('../lib/core/manhua-production.js');
+  const before = buildAssetLock({
+    characters: [{ id: 'c1', name: '林澈', description: '黑发' }, { id: 'c2', name: '旧角色' }],
+    scenes: [{ id: 's1', name: '车站' }],
+  }).lock;
+  const after = buildAssetLock({
+    characters: [{ id: 'c1', name: '林澈', description: '银发' }],
+    scenes: [{ id: 's1', name: '车站' }, { id: 's2', name: '新站台' }],
+  }).lock;
+  const diff = compareAssetLocks({ fromLock: before, toLock: after });
+  const impact = detectAffectedShots({
+    diff,
+    shots: [
+      { id: 'shot-a', idx: 1, character_ids: ['c1'], scene_ids: ['s1'] },
+      { id: 'shot-b', idx: 2, character_ids: ['c2'], scene_ids: ['s1'] },
+      { id: 'shot-c', idx: 3, character_ids: ['new-unrelated'], scene_ids: ['s1'] },
+    ],
+  });
+  assert.equal(impact.summary.affectedShots, 2);
+  assert.equal(impact.summary.blockingShots, 1);
+  assert.equal(impact.impacts.find((item) => item.shotId === 'shot-b').blocking, true);
+  assert.equal(impact.impacts.find((item) => item.shotId === 'shot-a').blocking, false);
+});
+
+test('adding an asset alone does not invalidate existing shots', async () => {
+  const { compareAssetLocks, detectAffectedShots } = await import('../lib/core/manhua-production.js');
+  const before = buildAssetLock({ characters: [] }).lock;
+  const after = buildAssetLock({ characters: [{ id: 'c1', name: '新角色' }] }).lock;
+  const diff = compareAssetLocks({ fromLock: before, toLock: after });
+  const impact = detectAffectedShots({ diff, shots: [{ id: 'shot-a', character_ids: [] }] });
+  assert.equal(impact.summary.affectedShots, 0);
+});
