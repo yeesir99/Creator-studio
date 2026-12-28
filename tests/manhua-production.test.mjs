@@ -200,3 +200,20 @@ test('production render gate permanently blocks references to assets deleted in 
   assert.equal(result.allowed, false);
   assert.equal(result.blocked[0].blocking, true);
 });
+
+
+test('production render gate rejects an entire mixed batch when one shot is unapproved', () => {
+  const before = buildAssetLock({ characters: [{ id: 'c1', name: '角色', description: '黑发' }] }).lock;
+  const after = buildAssetLock({ characters: [{ id: 'c1', name: '角色', description: '银发' }] }).lock;
+  const result = evaluateProductionRenderGate({
+    shots: [
+      { id: 'shot-approved', character_ids: ['c1'] },
+      { id: 'shot-unreviewed', character_ids: ['c1'] },
+    ],
+    previousLock: { id: 'lock-1', snapshot: before },
+    latestLock: { id: 'lock-2', snapshot: after },
+    reviews: [{ shot_id: 'shot-approved', decision: 'approved' }],
+  });
+  assert.equal(result.allowed, false);
+  assert.deepEqual(result.blocked.map((item) => item.shotId), ['shot-unreviewed']);
+});
