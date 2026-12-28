@@ -217,3 +217,86 @@ test('production render gate rejects an entire mixed batch when one shot is unap
   assert.equal(result.allowed, false);
   assert.deepEqual(result.blocked.map((item) => item.shotId), ['shot-unreviewed']);
 });
+
+
+test('asset locks include costume and age variants with stable parent and state metadata', () => {
+  const { lock, errors } = buildAssetLock({
+    characters: [{ id: 'c1', name: '林澈' }],
+    costumes: [{ id: 'co1', name: '雨衣', parent_id: 'c1', description: '深色雨衣', params: { state_profile: '雨夜湿透' } }],
+    ages: [{ id: 'a1', name: '少年林澈', parent_id: 'c1', description: '少年时期' }],
+  });
+  assert.deepEqual(errors, []);
+  assert.equal(lock.assets.costumes[0].parentId, 'c1');
+  assert.equal(lock.assets.costumes[0].stateProfile, '雨夜湿透');
+  assert.equal(lock.assets.ages[0].parentId, 'c1');
+});
+
+test('asset locks reject costume or age variants without a project character parent', () => {
+  const { errors } = buildAssetLock({
+    characters: [{ id: 'c1', name: '林澈' }],
+    costumes: [{ id: 'co1', name: '无主服装', parent_id: 'missing' }],
+    ages: [{ id: 'a1', name: '无主时期' }],
+  });
+  assert.equal(errors.filter((item) => item.code === 'ASSET_VARIANT_PARENT_INVALID').length, 2);
+});
+
+test('shot validation requires variant assets to bind a referenced character and remain unique per character', () => {
+  const { lock } = buildAssetLock({
+    characters: [{ id: 'c1', name: '林澈' }, { id: 'c2', name: '沈遥' }],
+    costumes: [
+      { id: 'co1', name: '雨衣', parent_id: 'c1' },
+      { id: 'co2', name: '制服', parent_id: 'c1' },
+    ],
+    ages: [{ id: 'a1', name: '少年时期', parent_id: 'c2' }],
+  });
+  const invalid = validateShotAgainstAssetLock({
+    duration: 8, visual: '林澈穿雨衣', character_ids: ['c1'],
+    costume_ids: ['co1', 'co2'], age_ids: ['a1'],
+  }, lock);
+  assert.equal(invalid.valid, false);
+  assert.ok(invalid.errors.some((item) => item.code === 'P0_VARIANT_DUPLICATE_PER_CHARACTER'));
+  assert.ok(invalid.errors.some((item) => item.code === 'P0_VARIANT_CHARACTER_BINDING'));
+  const valid = validateShotAgainstAssetLock({
+    duration: 8, visual: '林澈穿雨衣', character_ids: ['c1'],
+    scene_name: '雨夜车站', costume_ids: ['co1'],
+  }, lock);
+  assert.equal(valid.valid, true);
+});
+
+test('asset impact graph invalidates only shots that reference changed costume or age variants', async () => {
+  const { compareAssetLocks, detectAffectedShots } = await import('../lib/core/manhua-production.js');
+  const before = buildAssetLock({
+    characters: [{ id: 'c1', name: '林澈' }],
+    costumes: [{ id: 'co1', name: '雨衣', parent_id: 'c1', description: '黑色' }],
+  }).lock;
+  const after = buildAssetLock({
+    characters: [{ id: 'c1', name: '林澈' }],
+    costumes: [{ id: 'co1', name: '雨衣', parent_id: 'c1', description: '银色' }],
+  }).lock;
+  const diff = compareAssetLocks({ fromLock: before, toLock: after });
+  const impact = detectAffectedShots({
+    diff,
+    shots: [
+      { id: 'shot-a', character_ids: ['c1'], costume_ids: ['co1'] },
+      { id: 'shot-b', character_ids: ['c1'], costume_ids: [] },
+    ],
+  });
+  assert.deepEqual(impact.impacts.map((item) => item.shotId), ['shot-a']);
+  assert.equal(impact.impacts[0].changes[0].category, 'costume');
+});
+
+test('seven-part prompt compiler adds performance direction for drama and action scenes', () => {
+  const { lock } = buildAssetLock(source);
+  const drama = compileSevenPartPrompt({
+    shot: { visual: '林澈沉默地看向窗外', dialogue: '林澈：我不会回去。', character_ids: ['c1'] },
+    lock,
+  });
+  assert.match(drama.prompt, /文戏表演调度/);
+  assert.match(drama.prompt, /微表情/);
+  const action = compileSevenPartPrompt({
+    shot: { visual: '林澈闪避后挥拳反击', sub_shots: '0-2秒闪避，2-5秒反击', character_ids: ['c1'] },
+    lock,
+  });
+  assert.match(action.prompt, /武戏动作调度/);
+  assert.match(action.prompt, /受力反馈/);
+});
