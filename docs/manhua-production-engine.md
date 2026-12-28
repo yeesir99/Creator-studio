@@ -1,0 +1,80 @@
+# 漫剧生产引擎（Manhua Production Engine）
+
+## 目标
+
+在 Infinite Creation 现有项目、素材库、章节、分镜和模型执行体系之上，增加一层可测试、可审计的漫剧生产质量层。它不替代 Agent、ComfyUI、RunningHub、Tela 或 FFmpeg；它负责把创作约束转成可检查的数据，并为后续执行提供稳定的提示词输入。
+
+## 本次交付
+
+- `lib/core/manhua-production.js`：纯函数模块，提供资产锁定快照、分镜资产引用校验、七段式提示词编译、批量门禁汇总。
+- `app/api/projects/[id]/production/validate/route.js`：项目级生产预检 API。读取项目现有角色/场景/道具和分镜，返回资产快照、逐镜 QC 结果与编译提示词。
+- `tests/manhua-production.test.mjs`：覆盖资产唯一性、缺失引用、时长/场景门禁、提示词锁定注入和汇总结果。
+- 本文档：架构映射、迭代边界和许可说明。
+
+## 与现有系统的映射
+
+| 生产引擎概念 | Infinite Creation 现有数据/模块 | 本次处理 |
+|---|---|---|
+| 角色 / 场景 / 道具资产 | `Assets`，`character` / `scene` / `prop` | 读取并构建按 ID 索引的快照 |
+| 分镜绑定 | `Shots.character_ids` / `scene_ids` / `prop_ids` | 校验引用存在性，不更改数据库结构 |
+| 场景连续性 | `shot.scene_ids`、资产描述、已有项目风格 | 编译为提示词约束 |
+| 七段式提示词 | `visual`、`sub_shots`、`camera`、项目 `style` 与资产锁 | 生成结构化七段提示词 |
+| 质量门禁 | 现有分镜时长和内容校验 | 新增项目级预检报告，P0 错误阻止通过 |
+| 模型执行 | 现有 workflow runner / backend | 本次不改变执行器；后续通过 adapter 消费编译结果 |
+
+## API
+
+`POST /api/projects/:id/production/validate`
+
+请求体可选：
+
+```json
+{ "shot_ids": ["shot-id-1"], "model": "MiniMax H3", "require_scene": true }
+```
+
+省略 `shot_ids` 时检查项目全部分镜。响应包含：
+- `asset_lock`：本次请求生成的角色、场景、道具快照；
+- `asset_lock_errors`：素材缺少 ID/名称或名称歧义等问题；
+- `summary`：通过/失败数量；
+- `results[]`：每镜验证结果与七段式提示词。
+
+这是**预检快照**，不是持久化冻结：资产在两次请求间被修改时，下次预检会反映新值。正式生产锁定（带版本号、审批、解锁记录）应在下一阶段增加数据库快照与审计日志，不能把临时快照误称为不可变锁定。
+
+## P0 门禁
+
+1. 单镜时长必须为 1–15 秒。
+2. 分镜必须包含画面描述或子镜头时间轴。
+3. 默认要求绑定场景素材或提供场景名称（API 可通过 `require_scene: false` 对历史项目临时关闭）。
+4. 所有角色/场景/道具 ID 必须存在于本次资产快照。
+
+当前规则是可解释的基础门禁，不宣称等同于外部 Skill 的 C1–C41 规则集，也不复制其专有规则内容。
+
+## 后续接入路线
+
+### P0（本次）
+- 资产快照与引用一致性检查。
+- 七段式提示词编译。
+- 项目级 API 和自动化测试。
+
+### P1（下一迭代）
+- 持久化资产版本：角色外观、服装/年龄变体、场景空间、关键道具分别建立 revision/hash。
+- 在分镜审核界面显示锁定差异；修改锁定资产时要求显式重新确认受影响镜头。
+- 增加文戏/动作戏分型策略，但保持统一的输出 schema。
+
+### P2
+- 将可配置 QC 规则拆成规则注册表，支持错误级别、规则版本、适用题材和豁免理由。
+- 将七段式编译结果适配不同视频模型，不把某一供应商的提示词语法写死在核心模块。
+- 质检报告与导出/剪辑时间线关联，增加连续性台账和交付报告。
+
+## 许可证与来源边界
+
+参考项目：[`lixiaoxiao9888-create/manju-laoli-skill`](https://github.com/lixiaoxiao9888-create/manju-laoli-skill)，其根目录 `LICENSE` 声明 MIT，版权行是 `Copyright (c) 2026 Short-Drama Director Suite contributors`。Infinite Creation 当前仓库采用 PolyForm Noncommercial 1.0.0。
+
+本次只吸收公开描述的通用产品思想（资产优先、分镜分型、提示词分段、自动质检），并针对本仓库既有数据模型独立实现；没有复制对方 SKILL.md、references、规则编号文本、Python 脚本或工作台代码。因此本次新增文件不引入对方 MIT 文件的逐字代码/文档，也不改变仓库现有许可证。若后续决定移植具体文件或大段规则文本，必须逐文件保留 MIT 版权与许可声明，并在引入前单独审查其与本仓库分发许可的兼容性。
+
+## 明确不在本次范围
+
+- 不合并 PR #2（Tela API）。
+- 不改变既有分镜数据库 schema。
+- 不替换当前 Agent/工作流/模型后端。
+- 不宣称已实现外部 Skill 的全部 55 份规则库、C1–C41 检查或剪映工作台。
