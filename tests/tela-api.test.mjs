@@ -224,3 +224,31 @@ test('Tela reference video serializes image, video and audio data URIs and rewri
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('Tela video adapter deletes remote job after an unrecoverable polling error', async () => {
+  let deleted = false;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const target = String(url);
+    if (target.endsWith('/v1/videos') && init.method === 'POST') {
+      return new Response(JSON.stringify({ id: 'poll-error-job', status: 'queued' }), { status: 202 });
+    }
+    if (target.endsWith('/v1/videos/poll-error-job') && (init.method || 'GET') === 'GET') {
+      return new Response('unauthorized', { status: 401 });
+    }
+    if (target.endsWith('/v1/videos/poll-error-job') && init.method === 'DELETE') {
+      deleted = true;
+      return new Response('{}', { status: 200 });
+    }
+    throw new Error('unexpected mock URL: ' + target);
+  };
+  try {
+    await assert.rejects(() => generateTelaVideoTask({
+      baseUrl: 'http://localhost:8765', videoTimeoutMs: 2000, videoPollIntervalMs: 250,
+    }, { mode: 'text', positive_prompt: 'A slow dolly shot' }), /Tela API 401/);
+    assert.equal(deleted, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
