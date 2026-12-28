@@ -713,8 +713,8 @@ export default function ShotsPage({ projectId, chapters = [], cursorId, onCursor
                   ))}
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     {productionReviews[impact.shotId] ? <Badge tone={productionReviews[impact.shotId].decision === 'approved' ? 'success' : 'warning'}>{productionReviews[impact.shotId].decision === 'approved' ? '该版本已审核通过' : '该版本需修改'}</Badge> : <Badge tone="warning">该版本待复核</Badge>}
-                    <Button size="xs" variant="secondary" disabled={savingShotReview === impact.shotId} onClick={() => submitProductionReview(impact.shotId, 'approved')}>审核通过</Button>
-                    <Button size="xs" variant="ghost" disabled={savingShotReview === impact.shotId} onClick={() => submitProductionReview(impact.shotId, 'needs_changes')}>标记需修改</Button>
+                    <Button size="sm" variant="secondary" disabled={savingShotReview === impact.shotId} onClick={() => submitProductionReview(impact.shotId, 'approved')}>审核通过</Button>
+                    <Button size="sm" variant="ghost" disabled={savingShotReview === impact.shotId} onClick={() => submitProductionReview(impact.shotId, 'needs_changes')}>标记需修改</Button>
                   </div>
                   {productionReviews[impact.shotId]?.note ? <p className="m-0 mt-1 text-[10px] text-[var(--fg-4)]">备注：{productionReviews[impact.shotId].note}</p> : null}
                 </div>
