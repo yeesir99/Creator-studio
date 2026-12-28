@@ -9,7 +9,7 @@ import path from 'node:path';
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ic-queue-'));
 process.env.IC_DATA_DIR = TMP;
 
-const { planDispatch, poolOfKind } = await import('../lib/core/scheduler.js');
+const { planDispatch, poolOfKind, localH3QueueEnabled } = await import('../lib/core/scheduler.js');
 const { Queue, Jobs, Projects } = await import('../lib/core/db.js');
 const { activeJobOfChapter, jobTouchesChapter } = await import('../lib/agent/job-runner.js');
 
@@ -207,4 +207,13 @@ test('项目上下文按 key 合并：晚写的键不会覆盖早写的键', () 
   const got = Projects.get(p.id);
   assert.equal(got.context.bible, '人物圣经');
   assert.equal(got.context.style, '风格指南');
+});
+
+
+test('local MiniMax H3 video jobs opt into the durable queue without enabling it for other providers', () => {
+  const native = { comfyui: { provider: 'native' } };
+  assert.equal(localH3QueueEnabled(native, { kind: 'video', id: 'minimax_h3_r2v_gguf' }), true);
+  assert.equal(localH3QueueEnabled({ ...native, generation: { localH3Queue: { enabled: false } } }, { kind: 'video', id: 'minimax_h3_r2v_gguf' }), false);
+  assert.equal(localH3QueueEnabled({ comfyui: { provider: 'runninghub' } }, { kind: 'video', id: 'minimax_h3_r2v_gguf' }), false);
+  assert.equal(localH3QueueEnabled(native, { kind: 'image', id: 'minimax_h3_t2i' }), false);
 });
