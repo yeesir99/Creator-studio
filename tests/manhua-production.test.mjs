@@ -168,7 +168,7 @@ test('production render gate blocks impacted shots without target-lock approval'
     latestLock: { id: 'lock-2', snapshot: after },
   };
   assert.equal(evaluateProductionRenderGate(input).allowed, false);
-  assert.equal(evaluateProductionRenderGate({ ...input, reviews: [{ shot_id: 'shot-a', decision: 'needs_changes' }] }).allowed, false);
+  assert.equal(evaluateProductionRenderGate({ ...input, reviews: [{ shot_id: 'shot-a', lock_id: 'lock-2', decision: 'needs_changes' }] }).allowed, false);
 });
 
 test('production render gate allows only approval bound to the exact latest lock', () => {
@@ -179,12 +179,12 @@ test('production render gate allows only approval bound to the exact latest lock
     previousLock: { id: 'lock-1', snapshot: before },
     latestLock: { id: 'lock-2', snapshot: after },
   };
-  assert.equal(evaluateProductionRenderGate({ ...base, reviews: [{ shot_id: 'shot-a', decision: 'approved' }] }).allowed, true);
+  assert.equal(evaluateProductionRenderGate({ ...base, reviews: [{ shot_id: 'shot-a', lock_id: 'lock-2', decision: 'approved' }] }).allowed, true);
   const newer = buildAssetLock({ characters: [{ id: 'c1', name: '角色', description: '金发' }] }).lock;
   assert.equal(evaluateProductionRenderGate({
     ...base,
     latestLock: { id: 'lock-3', snapshot: newer },
-    reviews: [{ shot_id: 'shot-a', decision: 'approved' }],
+    reviews: [{ shot_id: 'shot-a', lock_id: 'lock-2', decision: 'approved' }],
   }).allowed, false);
 });
 
@@ -195,7 +195,7 @@ test('production render gate permanently blocks references to assets deleted in 
     shots: [{ id: 'shot-a', character_ids: ['c1'] }],
     previousLock: { id: 'lock-1', snapshot: before },
     latestLock: { id: 'lock-2', snapshot: after },
-    reviews: [{ shot_id: 'shot-a', decision: 'approved' }],
+    reviews: [{ shot_id: 'shot-a', lock_id: 'lock-2', decision: 'approved' }],
   });
   assert.equal(result.allowed, false);
   assert.equal(result.blocked[0].blocking, true);
@@ -212,7 +212,7 @@ test('production render gate rejects an entire mixed batch when one shot is unap
     ],
     previousLock: { id: 'lock-1', snapshot: before },
     latestLock: { id: 'lock-2', snapshot: after },
-    reviews: [{ shot_id: 'shot-approved', decision: 'approved' }],
+    reviews: [{ shot_id: 'shot-approved', lock_id: 'lock-2', decision: 'approved' }],
   });
   assert.equal(result.allowed, false);
   assert.deepEqual(result.blocked.map((item) => item.shotId), ['shot-unreviewed']);
