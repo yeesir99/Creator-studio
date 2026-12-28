@@ -56,6 +56,8 @@ export default function ShotsPage({ projectId, chapters = [], cursorId, onCursor
   const [productionLocks, setProductionLocks] = useState([]);
   const [productionImpact, setProductionImpact] = useState(null);
   const [checkingProductionImpact, setCheckingProductionImpact] = useState(false);
+  const [productionReviews, setProductionReviews] = useState({});
+  const [savingShotReview, setSavingShotReview] = useState('');
   // 首尾帧分镜：首帧/尾帧上传（仅 mode=first_last 时使用）
   const [newFirstFrame, setNewFirstFrame] = useState(null); // { path, name }
   const [newLastFrame, setNewLastFrame] = useState(null);
@@ -206,6 +208,8 @@ export default function ShotsPage({ projectId, chapters = [], cursorId, onCursor
         to_lock_id: toLock.id,
       });
       setProductionImpact(result);
+      const reviewResult = await api.get('/api/projects/' + projectId + '/production/reviews?lock_id=' + encodeURIComponent(toLock.id));
+      setProductionReviews(Object.fromEntries((reviewResult.reviews || []).map((review) => [review.shot_id, review])));
       if (result.summary?.affectedShots) {
         toast.warn('发现 ' + result.summary.affectedShots + ' 条受影响分镜，其中 ' + result.summary.blockingShots + ' 条阻断');
       } else {
@@ -216,6 +220,19 @@ export default function ShotsPage({ projectId, chapters = [], cursorId, onCursor
     } finally {
       setCheckingProductionImpact(false);
     }
+  }
+
+  async function submitProductionReview(shotId, decision) {
+    if (!productionImpact?.to?.id) return;
+    setSavingShotReview(shotId);
+    try {
+      const note = window.prompt(decision === 'approved' ? '审核备注（可留空）' : '需修改原因（建议填写）', '') ?? null;
+      if (note === null) return;
+      const result = await api.post('/api/projects/' + projectId + '/production/reviews', { shot_id: shotId, lock_id: productionImpact.to.id, decision, note });
+      setProductionReviews((current) => ({ ...current, [shotId]: result.review }));
+      toast.success(decision === 'approved' ? '该镜已按目标资产版本审核通过' : '已记录需修改结论');
+    } catch (e) { toast.error(e.message || '保存逐镜审核结论失败'); }
+    finally { setSavingShotReview(''); }
   }
 
   async function runProductionCheck() {
@@ -694,6 +711,12 @@ export default function ShotsPage({ projectId, chapters = [], cursorId, onCursor
                       {change.type === 'removed' ? '（锁定资产已删除）' : change.changedFields?.length ? ' · ' + change.changedFields.join('、') : ''}
                     </p>
                   ))}
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    {productionReviews[impact.shotId] ? <Badge tone={productionReviews[impact.shotId].decision === 'approved' ? 'success' : 'warning'}>{productionReviews[impact.shotId].decision === 'approved' ? '该版本已审核通过' : '该版本需修改'}</Badge> : <Badge tone="warning">该版本待复核</Badge>}
+                    <Button size="xs" variant="secondary" disabled={savingShotReview === impact.shotId} onClick={() => submitProductionReview(impact.shotId, 'approved')}>审核通过</Button>
+                    <Button size="xs" variant="ghost" disabled={savingShotReview === impact.shotId} onClick={() => submitProductionReview(impact.shotId, 'needs_changes')}>标记需修改</Button>
+                  </div>
+                  {productionReviews[impact.shotId]?.note ? <p className="m-0 mt-1 text-[10px] text-[var(--fg-4)]">备注：{productionReviews[impact.shotId].note}</p> : null}
                 </div>
               ))}
             </div>
