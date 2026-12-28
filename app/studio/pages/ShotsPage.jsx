@@ -58,6 +58,7 @@ export default function ShotsPage({ projectId, chapters = [], cursorId, onCursor
   const [checkingProductionImpact, setCheckingProductionImpact] = useState(false);
   const [productionReviews, setProductionReviews] = useState({});
   const [savingShotReview, setSavingShotReview] = useState('');
+  const [startingProductionRerender, setStartingProductionRerender] = useState(false);
   // 首尾帧分镜：首帧/尾帧上传（仅 mode=first_last 时使用）
   const [newFirstFrame, setNewFirstFrame] = useState(null); // { path, name }
   const [newLastFrame, setNewLastFrame] = useState(null);
@@ -233,6 +234,34 @@ export default function ShotsPage({ projectId, chapters = [], cursorId, onCursor
       toast.success(decision === 'approved' ? '该镜已按目标资产版本审核通过' : '已记录需修改结论');
     } catch (e) { toast.error(e.message || '保存逐镜审核结论失败'); }
     finally { setSavingShotReview(''); }
+  }
+
+  async function rerenderApprovedImpacts() {
+    if (!productionImpact?.from?.id || !productionImpact?.to?.id) return;
+    const impacts = productionImpact.impacts || [];
+    if (!impacts.length) {
+      toast.info('没有受影响分镜，无需重生成');
+      return;
+    }
+    const eligible = impacts.filter((impact) =>
+      !impact.blocking && productionReviews[impact.shotId]?.decision === 'approved');
+    if (eligible.length !== impacts.length) {
+      toast.warn('请先处理已删除资产阻断项，并完成所有受影响分镜的当前版本审核');
+      return;
+    }
+    setStartingProductionRerender(true);
+    try {
+      const result = await api.post('/api/projects/' + projectId + '/production/regenerate', {
+        from_lock_id: productionImpact.from.id,
+        lock_id: productionImpact.to.id,
+        shot_ids: eligible.map((impact) => impact.shotId),
+      });
+      toast.success('已提交 ' + result.shot_ids.length + ' 条受影响分镜的精准重生成任务');
+    } catch (e) {
+      toast.error(e.message || '精准重生成任务提交失败');
+    } finally {
+      setStartingProductionRerender(false);
+    }
   }
 
   async function runProductionCheck() {
@@ -721,7 +750,24 @@ export default function ShotsPage({ projectId, chapters = [], cursorId, onCursor
               ))}
             </div>
           ) : null}
-          <p className="m-0 text-[10px] text-[var(--fg-4)]">分析只标记影响范围，不会自动修改分镜、提示词或提交重新生成任务。</p>
+          {(productionImpact.impacts || []).length ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={startingProductionRerender
+                  || productionImpact.impacts.some((impact) => impact.blocking
+                    || productionReviews[impact.shotId]?.decision !== 'approved')}
+                onClick={rerenderApprovedImpacts}
+              >
+                {startingProductionRerender ? '正在提交…' : '按审核结果精准重生成'}
+              </Button>
+              <span className="text-[10px] text-[var(--fg-4)]">
+                只重新渲染已审核通过的受影响镜头；不改写分镜和视频提示词。
+              </span>
+            </div>
+          ) : null}
+          <p className="m-0 text-[10px] text-[var(--fg-4)]">影响分析不会自动修改内容；只有点击精准重生成并通过服务端版本审核门禁后，才会提交对应镜头。</p>
         </div>
       ) : null}
 
