@@ -14,6 +14,7 @@ function redactConfig(cfg) {
   return {
     ...cfg,
     comfyui: { ...(cfg.comfyui || {}), apiKey: '' },
+    tela: { ...(cfg.tela || {}), apiKey: '' },
     llm: { ...(cfg.llm || {}), apiKey: '' },
   };
 }
@@ -30,7 +31,7 @@ export async function PUT(req) {
   const body = await req.json().catch(() => null);
   // PUT 是整段覆盖：空对象 / 空请求体会把密钥与全部配置写成默认值。
   // 前端两个设置界面都会提交完整配置，所以这里拒绝明显错误的空载荷。
-  const SECTIONS = ['server', 'comfyui', 'llm', 'hardware', 'generation', 'workflows', 'features', 'debug'];
+  const SECTIONS = ['server', 'comfyui', 'tela', 'llm', 'hardware', 'generation', 'workflows', 'features', 'debug'];
   if (!body || typeof body !== 'object' || Array.isArray(body) || !SECTIONS.some((k) => k in body)) {
     return NextResponse.json({ error: '配置内容为空，已拒绝写入' }, { status: 400 });
   }
@@ -45,7 +46,7 @@ export async function PUT(req) {
     const activeQueue = Queue.running().length + Queue.waiting().length;
     if (activeJobs || activeQueue) {
       return NextResponse.json({
-        error: '当前还有 ' + activeJobs + ' 个运行中任务、' + activeQueue + ' 个排队条目。切换执行端会混用本地与云端，请先停止任务或等完成后再切换。',
+        error: '当前还有 ' + activeJobs + ' 个运行中任务、' + activeQueue + ' 个排队条目。切换执行端会混用不同推理服务，请先停止任务或等完成后再切换。',
         code: 'PROVIDER_BUSY',
       }, { status: 409 });
     }

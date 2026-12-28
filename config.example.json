@@ -19,6 +19,16 @@
       "ssl": false
     }
   },
+  "tela": {
+    "provider": "comfyui",
+    "imageModel": "",
+    "videoModel": "",
+    "videoPollIntervalMs": 3000,
+    "baseUrl": "http://127.0.0.1:8765",
+    "apiKey": "",
+    "imageTimeoutMs": 600000,
+    "videoTimeoutMs": 1800000
+  },
   "comfyui": {
     "provider": "native",
     "baseUrl": "http://127.0.0.1:8188",
