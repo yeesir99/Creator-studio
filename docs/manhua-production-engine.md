@@ -41,7 +41,7 @@
 
 `POST /api/projects/:id/production/impact` 请求体：`{ "from_lock_id": "...", "to_lock_id": "..." }`。API 比较两个属于当前项目的锁定版本，返回资产差异和引用这些变更资产的分镜；新增资产不会自动影响既有分镜，修改资产标记为需重新审核，删除资产标记为阻断项。
 
-`GET /api/projects/:id/production/reviews?lock_id=...` 读取指定锁定版本逐镜最新审核结论。`POST /api/projects/:id/production/reviews` 接收 `{ "shot_id": "...", "lock_id": "...", "decision": "approved|needs_changes", "note": "..." }`，校验分镜与锁定版本均属于当前项目后追加审核事件。Studio 影响报告可逐镜记录通过/需修改及备注，审核结论严格绑定目标版本；API 不接受调用方传入审核人身份。
+`GET /api/projects/:id/production/reviews?lock_id=...` 读取指定锁定版本逐镜最新审核结论。`POST /api/projects/:id/production/reviews` 接收 `{ "shot_id": "...", "from_lock_id": "...", "lock_id": "...", "decision": "approved|needs_changes", "note": "..." }`，校验分镜与两个锁定版本均属于当前项目后追加审核事件；服务端重新计算该镜头的资产影响，引用已删除资产的阻断镜头拒绝 `approved`（HTTP 409），备注最多 2000 字符。Studio 影响报告可逐镜记录通过/需修改及备注，审核结论严格绑定目标版本；API 不接受调用方传入审核人身份。
 
 预检响应包含：
 - `asset_lock`：本次请求生成的角色、场景、道具快照；
