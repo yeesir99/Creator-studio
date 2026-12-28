@@ -49,6 +49,8 @@ export default function ShotsPage({ projectId, chapters = [], cursorId, onCursor
   const [insertAt, setInsertAt] = useState(null);
   const [newShot, setNewShot] = useState({ scene_name: '', camera: '', visual: '', dialogue: '', duration: 5, video_prompt: '', mode: 'reference', scene_ids: [] });
   const [deletingShot, setDeletingShot] = useState('');
+  const [productionCheck, setProductionCheck] = useState(null);
+  const [checkingProduction, setCheckingProduction] = useState(false);
   // 首尾帧分镜：首帧/尾帧上传（仅 mode=first_last 时使用）
   const [newFirstFrame, setNewFirstFrame] = useState(null); // { path, name }
   const [newLastFrame, setNewLastFrame] = useState(null);
@@ -160,6 +162,23 @@ export default function ShotsPage({ projectId, chapters = [], cursorId, onCursor
     if (!hasAudio && hasImage) return '图生视频';
     return '全能参考';
   };
+
+  async function runProductionCheck() {
+    setCheckingProduction(true);
+    try {
+      const result = await api.post('/api/projects/' + projectId + '/production/validate', {
+        ...(chapterTitle ? { shot_ids: shown.map((shot) => shot.id) } : {}),
+        model: project?.video_model || '',
+      });
+      setProductionCheck(result);
+      if (result.summary?.readyForProduction) toast.success('生产预检通过：当前分镜与资产引用无 P0 问题');
+      else toast.warn('生产预检发现 ' + (result.summary?.failed || 0) + ' 条分镜问题、' + (result.summary?.assetLockErrors || 0) + ' 条资产问题');
+    } catch (e) {
+      toast.error(e.message || '生产预检失败');
+    } finally {
+      setCheckingProduction(false);
+    }
+  }
 
   async function regen(shotId, render = true, append = false) {
     if (submitting) return;
@@ -520,6 +539,51 @@ export default function ShotsPage({ projectId, chapters = [], cursorId, onCursor
           ) : null
         }
       />
+
+      <div className="panel flex flex-wrap items-center justify-between gap-3 px-3 py-2.5">
+        <div className="min-w-0">
+          <div className="text-[12px] font-medium text-[var(--fg-2)]">漫剧生产预检</div>
+          <p className="m-0 mt-0.5 text-[10.5px] text-[var(--fg-4)]">检查资产引用、分镜时长与画面内容，并生成七段式提示词预览；不会触发视频生成。</p>
+        </div>
+        <Button variant="secondary" size="sm" disabled={checkingProduction || !shown.length} onClick={runProductionCheck}>
+          <Clapperboard size={12} /> {checkingProduction ? '检查中…' : '运行生产预检'}
+        </Button>
+      </div>
+      {productionCheck ? (
+        <div className="panel flex flex-col gap-3 p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone={productionCheck.summary?.readyForProduction ? 'success' : 'danger'}>
+              {productionCheck.summary?.readyForProduction ? '预检通过' : '需要处理'}
+            </Badge>
+            <Badge tone="neutral">通过 {productionCheck.summary?.passed || 0}/{productionCheck.summary?.total || 0} 镜</Badge>
+            <Badge tone={productionCheck.summary?.failed ? 'danger' : 'neutral'}>问题分镜 {productionCheck.summary?.failed || 0}</Badge>
+            <Badge tone={productionCheck.summary?.assetLockErrors ? 'danger' : 'neutral'}>资产问题 {productionCheck.summary?.assetLockErrors || 0}</Badge>
+          </div>
+          {(productionCheck.asset_lock_errors || []).map((error, index) => (
+            <p key={'asset-' + index} className="m-0 text-[11px] text-[var(--danger)]">{error.message}</p>
+          ))}
+          {(productionCheck.results || []).filter((item) => !item.validation.valid).map((item) => (
+            <div key={item.shotId} className="rounded-lg border border-[var(--line)] p-2.5">
+              <div className="mb-1 text-[11px] font-medium text-[var(--fg-2)]">第 {item.idx ?? '?'} 镜 · {item.shotId}</div>
+              {item.validation.errors.map((error, index) => (
+                <p key={index} className="m-0 mt-1 text-[10.5px] text-[var(--danger)]">{error.message}</p>
+              ))}
+            </div>
+          ))}
+          <details className="text-[11px]">
+            <summary className="cursor-pointer text-[var(--accent)]">查看七段式提示词预览</summary>
+            <div className="mt-2 flex flex-col gap-2">
+              {(productionCheck.results || []).map((item) => (
+                <div key={'prompt-' + item.shotId} className="rounded-lg border border-[var(--line)] p-2.5">
+                  <div className="mb-1 font-medium text-[var(--fg-2)]">第 {item.idx ?? '?'} 镜</div>
+                  <pre className="m-0 whitespace-pre-wrap text-[10.5px] leading-relaxed text-[var(--fg-3)]">{item.compiled?.prompt || '（无可编译内容）'}</pre>
+                </div>
+              ))}
+            </div>
+          </details>
+          <p className="m-0 text-[10px] text-[var(--fg-4)]">本报告使用本次请求生成的资产快照；目前不是持久化版本锁定，也不会自动修改现有视频提示词。</p>
+        </div>
+      ) : null}
 
       <div className="panel flex flex-wrap items-center gap-3 px-3 py-2.5">
         <span className="text-[11px] text-[var(--fg-3)]">章节</span>

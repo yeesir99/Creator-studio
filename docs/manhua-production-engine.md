@@ -9,6 +9,7 @@
 - `lib/core/manhua-production.js`：纯函数模块，提供资产锁定快照、分镜资产引用校验、七段式提示词编译、批量门禁汇总。
 - `app/api/projects/[id]/production/validate/route.js`：项目级生产预检 API。读取项目现有角色/场景/道具和分镜，返回资产快照、逐镜 QC 结果与编译提示词。
 - `tests/manhua-production.test.mjs`：覆盖资产唯一性、缺失引用、时长/场景门禁、提示词锁定注入和汇总结果。
+- `app/studio/pages/ShotsPage.jsx`：在分镜审查页增加生产预检入口、门禁摘要、错误列表和七段式提示词预览。
 - 本文档：架构映射、迭代边界和许可说明。
 
 ## 与现有系统的映射
@@ -32,7 +33,7 @@
 { "shot_ids": ["shot-id-1"], "model": "MiniMax H3", "require_scene": true }
 ```
 
-省略 `shot_ids` 时检查项目全部分镜。响应包含：
+省略 `shot_ids` 时检查项目全部分镜。分镜审查页的“运行生产预检”会按当前选中章节传入分镜 ID；预检不会触发生成，也不会覆盖用户已经编辑的 `video_prompt`。响应包含：
 - `asset_lock`：本次请求生成的角色、场景、道具快照；
 - `asset_lock_errors`：素材缺少 ID/名称或名称歧义等问题；
 - `summary`：通过/失败数量；
