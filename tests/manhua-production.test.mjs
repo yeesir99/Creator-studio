@@ -300,3 +300,20 @@ test('seven-part prompt compiler adds performance direction for drama and action
   assert.match(action.prompt, /武戏动作调度/);
   assert.match(action.prompt, /受力反馈/);
 });
+
+
+test('adding a new asset affects only shots that reference the newly locked asset', async () => {
+  const { compareAssetLocks, detectAffectedShots } = await import('../lib/core/manhua-production.js');
+  const before = buildAssetLock({ characters: [] }).lock;
+  const after = buildAssetLock({ characters: [{ id: 'c-new', name: '新角色' }] }).lock;
+  const diff = compareAssetLocks({ fromLock: before, toLock: after });
+  const impact = detectAffectedShots({
+    diff,
+    shots: [
+      { id: 'unrelated', character_ids: [] },
+      { id: 'references-new', character_ids: ['c-new'] },
+    ],
+  });
+  assert.deepEqual(impact.impacts.map((item) => item.shotId), ['references-new']);
+  assert.equal(impact.impacts[0].blocking, false);
+});
