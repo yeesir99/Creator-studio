@@ -22,6 +22,8 @@ export async function POST(_req, { params }) {
     characters: Assets.list(id, 'character'),
     scenes: Assets.list(id, 'scene'),
     props: Assets.list(id, 'prop'),
+    costumes: Assets.list(id, 'costume'),
+    ages: Assets.list(id, 'age'),
   });
   if (errors.length) {
     return NextResponse.json({
