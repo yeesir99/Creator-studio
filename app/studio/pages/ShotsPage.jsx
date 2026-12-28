@@ -51,6 +51,8 @@ export default function ShotsPage({ projectId, chapters = [], cursorId, onCursor
   const [deletingShot, setDeletingShot] = useState('');
   const [productionCheck, setProductionCheck] = useState(null);
   const [checkingProduction, setCheckingProduction] = useState(false);
+  const [savingProductionLock, setSavingProductionLock] = useState(false);
+  const [productionLock, setProductionLock] = useState(null);
   // 首尾帧分镜：首帧/尾帧上传（仅 mode=first_last 时使用）
   const [newFirstFrame, setNewFirstFrame] = useState(null); // { path, name }
   const [newLastFrame, setNewLastFrame] = useState(null);
@@ -84,6 +86,14 @@ export default function ShotsPage({ projectId, chapters = [], cursorId, onCursor
     setLoading(true);
     load().finally(() => setLoading(false));
   }, [load]);
+
+  useEffect(() => {
+    let alive = true;
+    api.get('/api/projects/' + projectId + '/production/locks')
+      .then((result) => { if (alive) setProductionLock(result.latest || null); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [projectId]);
 
   useEffect(() => {
     if (!running) return;
@@ -163,12 +173,28 @@ export default function ShotsPage({ projectId, chapters = [], cursorId, onCursor
     return '全能参考';
   };
 
+  async function saveProductionLock() {
+    setSavingProductionLock(true);
+    try {
+      const saved = await api.post('/api/projects/' + projectId + '/production/locks', {});
+      setProductionLock(saved);
+      setProductionCheck(null);
+      toast.success('已保存资产锁定版本 v' + saved.version);
+    } catch (e) {
+      const detail = e?.data?.asset_lock_errors?.map((item) => item.message).join('；');
+      toast.error(detail || e.message || '保存资产锁定版本失败');
+    } finally {
+      setSavingProductionLock(false);
+    }
+  }
+
   async function runProductionCheck() {
     setCheckingProduction(true);
     try {
       const result = await api.post('/api/projects/' + projectId + '/production/validate', {
         ...(chapterTitle ? { shot_ids: shown.map((shot) => shot.id) } : {}),
-        model: project?.video_model || '',
+        model: '',
+        ...(productionLock?.id ? { lock_id: productionLock.id } : {}),
       });
       setProductionCheck(result);
       if (result.summary?.readyForProduction) toast.success('生产预检通过：当前分镜与资产引用无 P0 问题');
@@ -543,11 +569,20 @@ export default function ShotsPage({ projectId, chapters = [], cursorId, onCursor
       <div className="panel flex flex-wrap items-center justify-between gap-3 px-3 py-2.5">
         <div className="min-w-0">
           <div className="text-[12px] font-medium text-[var(--fg-2)]">漫剧生产预检</div>
-          <p className="m-0 mt-0.5 text-[10.5px] text-[var(--fg-4)]">检查资产引用、分镜时长与画面内容，并生成七段式提示词预览；不会触发视频生成。</p>
+          <p className="m-0 mt-0.5 text-[10.5px] text-[var(--fg-4)]">
+            检查资产引用、分镜时长与画面内容；{productionLock ? '当前使用锁定资产版本 v' + productionLock.version : '尚未建立持久化资产版本，将使用实时快照'}。
+          </p>
         </div>
-        <Button variant="secondary" size="sm" disabled={checkingProduction || !shown.length} onClick={runProductionCheck}>
-          <Clapperboard size={12} /> {checkingProduction ? '检查中…' : '运行生产预检'}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {!readOnly && canEdit ? (
+            <Button variant="secondary" size="sm" disabled={savingProductionLock} onClick={saveProductionLock}>
+              {savingProductionLock ? '保存中…' : '锁定当前资产版本'}
+            </Button>
+          ) : null}
+          <Button variant="primary" size="sm" disabled={checkingProduction || !shown.length} onClick={runProductionCheck}>
+            <Clapperboard size={12} /> {checkingProduction ? '检查中…' : '运行生产预检'}
+          </Button>
+        </div>
       </div>
       {productionCheck ? (
         <div className="panel flex flex-col gap-3 p-3">
@@ -581,7 +616,7 @@ export default function ShotsPage({ projectId, chapters = [], cursorId, onCursor
               ))}
             </div>
           </details>
-          <p className="m-0 text-[10px] text-[var(--fg-4)]">本报告使用本次请求生成的资产快照；目前不是持久化版本锁定，也不会自动修改现有视频提示词。</p>
+          <p className="m-0 text-[10px] text-[var(--fg-4)]">{productionCheck.asset_lock_id ? '本报告使用持久化资产版本 v' + productionCheck.asset_lock_version + '。' : '本报告使用本次请求生成的实时资产快照。'} 不会自动修改现有视频提示词。</p>
         </div>
       ) : null}
 
