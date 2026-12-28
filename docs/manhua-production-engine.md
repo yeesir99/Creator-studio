@@ -121,6 +121,7 @@
 - 新增 `POST /api/projects/:id/production/regenerate`：根据 from/to 资产锁差异计算受影响镜头；只允许提交实际受影响的 shot_ids。
 - 服务端要求目标锁必须仍为项目最新锁，且每条镜头在该目标锁下已有 approved 结论；删除资产引用是硬阻断。
 - 批次调用 render-only 的 `generate_shot_video`，不触发 LLM 改写，不覆盖现有 video_prompt；每镜仍经过原有渲染工具的服务端审核门禁。
+- 批次持久化 completedShotIds / nextIndex / progress；失败后可对同一受影响镜头集合重新提交，已完成且指纹未变化的镜头沿用既有幂等检查，不必重复生成。
 - Studio 资产影响报告增加“按审核结果精准重生成”入口；有未审核或阻断镜头时按钮不可用。
 
 ### 审核权限边界（未验收）
