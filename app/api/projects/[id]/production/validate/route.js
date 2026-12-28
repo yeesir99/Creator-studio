@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { Assets, Projects, ProductionLocks, Shots } from '@/lib/core/index.js';
 import { buildAssetLock, validateAndCompileShots } from '@/lib/core/manhua-production.js';
+import { inspectStoryboardContinuity } from '@/lib/agent/continuity-quality.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -58,9 +59,34 @@ export async function POST(req, { params }) {
     options: { requireScene: body.require_scene !== false },
     assetLockErrors,
   });
-
+  const continuity = inspectStoryboardContinuity(shots);
+  const continuityIssuesByShot = new Map();
+  for (const issue of continuity.issues) {
+    const key = String(issue.shotId || '');
+    if (!continuityIssuesByShot.has(key)) continuityIssuesByShot.set(key, []);
+    continuityIssuesByShot.get(key).push(issue);
+  }
+  for (const result of report.results) {
+    const issues = continuityIssuesByShot.get(String(result.shotId)) || [];
+    if (issues.length) {
+      result.validation.errors.push(...issues.map((issue) => ({
+        code: 'P0_' + String(issue.code || 'CONTINUITY').toUpperCase().replace(/[^A-Z0-9]+/g, '_'),
+        message: issue.message,
+      })));
+      result.validation.valid = false;
+    }
+  }
+  report.summary.continuityChecked = continuity.checked;
+  report.summary.continuityComparisons = continuity.comparisons;
+  report.summary.continuityIssues = continuity.issues.length;
+  report.summary.continuityWarnings = continuity.warnings.length;
+  report.summary.failed = report.results.filter((item) => !item.validation.valid).length;
+  report.summary.passed = report.summary.total - report.summary.failed;
+  report.summary.readyForProduction = report.summary.failed === 0
+    && report.summary.assetLockErrors === 0;
   return NextResponse.json({
     ...report,
+    continuity,
     asset_lock: lock,
     asset_lock_id: lockRecord?.id || null,
     asset_lock_version: lockRecord?.version || null,
