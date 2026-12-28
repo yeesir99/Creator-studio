@@ -49,6 +49,15 @@ export default function ShotsPage({ projectId, chapters = [], cursorId, onCursor
   const [insertAt, setInsertAt] = useState(null);
   const [newShot, setNewShot] = useState({ scene_name: '', camera: '', visual: '', dialogue: '', duration: 5, video_prompt: '', mode: 'reference', scene_ids: [] });
   const [deletingShot, setDeletingShot] = useState('');
+  const [productionCheck, setProductionCheck] = useState(null);
+  const [checkingProduction, setCheckingProduction] = useState(false);
+  const [savingProductionLock, setSavingProductionLock] = useState(false);
+  const [productionLock, setProductionLock] = useState(null);
+  const [productionLocks, setProductionLocks] = useState([]);
+  const [productionImpact, setProductionImpact] = useState(null);
+  const [checkingProductionImpact, setCheckingProductionImpact] = useState(false);
+  const [productionReviews, setProductionReviews] = useState({});
+  const [savingShotReview, setSavingShotReview] = useState('');
   // 首尾帧分镜：首帧/尾帧上传（仅 mode=first_last 时使用）
   const [newFirstFrame, setNewFirstFrame] = useState(null); // { path, name }
   const [newLastFrame, setNewLastFrame] = useState(null);
@@ -82,6 +91,14 @@ export default function ShotsPage({ projectId, chapters = [], cursorId, onCursor
     setLoading(true);
     load().finally(() => setLoading(false));
   }, [load]);
+
+  useEffect(() => {
+    let alive = true;
+    api.get('/api/projects/' + projectId + '/production/locks')
+      .then((result) => { if (alive) { setProductionLock(result.latest || null); setProductionLocks(result.versions || []); } })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [projectId]);
 
   useEffect(() => {
     if (!running) return;
@@ -160,6 +177,81 @@ export default function ShotsPage({ projectId, chapters = [], cursorId, onCursor
     if (!hasAudio && hasImage) return '图生视频';
     return '全能参考';
   };
+
+  async function saveProductionLock() {
+    setSavingProductionLock(true);
+    try {
+      const saved = await api.post('/api/projects/' + projectId + '/production/locks', {});
+      setProductionLock(saved);
+      setProductionLocks((current) => [saved, ...current.filter((item) => item.id !== saved.id)]);
+      setProductionCheck(null);
+      setProductionImpact(null);
+      toast.success('已保存资产锁定版本 v' + saved.version);
+    } catch (e) {
+      const detail = e?.data?.asset_lock_errors?.map((item) => item.message).join('；');
+      toast.error(detail || e.message || '保存资产锁定版本失败');
+    } finally {
+      setSavingProductionLock(false);
+    }
+  }
+
+  async function runProductionImpact() {
+    if (productionLocks.length < 2) {
+      toast.warn('至少需要两个资产锁定版本才能比较');
+      return;
+    }
+    const [toLock, fromLock] = [...productionLocks].sort((a, b) => Number(b.version) - Number(a.version));
+    setCheckingProductionImpact(true);
+    try {
+      const result = await api.post('/api/projects/' + projectId + '/production/impact', {
+        from_lock_id: fromLock.id,
+        to_lock_id: toLock.id,
+      });
+      setProductionImpact(result);
+      const reviewResult = await api.get('/api/projects/' + projectId + '/production/reviews?lock_id=' + encodeURIComponent(toLock.id));
+      setProductionReviews(Object.fromEntries((reviewResult.reviews || []).map((review) => [review.shot_id, review])));
+      if (result.summary?.affectedShots) {
+        toast.warn('发现 ' + result.summary.affectedShots + ' 条受影响分镜，其中 ' + result.summary.blockingShots + ' 条阻断');
+      } else {
+        toast.success('两个资产版本之间没有受影响分镜');
+      }
+    } catch (e) {
+      toast.error(e.message || '资产变更影响分析失败');
+    } finally {
+      setCheckingProductionImpact(false);
+    }
+  }
+
+  async function submitProductionReview(shotId, decision) {
+    if (!productionImpact?.to?.id || !productionImpact?.from?.id) return;
+    setSavingShotReview(shotId);
+    try {
+      const note = window.prompt(decision === 'approved' ? '审核备注（可留空）' : '需修改原因（建议填写）', '') ?? null;
+      if (note === null) return;
+      const result = await api.post('/api/projects/' + projectId + '/production/reviews', { shot_id: shotId, lock_id: productionImpact.to.id, from_lock_id: productionImpact.from.id, decision, note });
+      setProductionReviews((current) => ({ ...current, [shotId]: result.review }));
+      toast.success(decision === 'approved' ? '该镜已按目标资产版本审核通过' : '已记录需修改结论');
+    } catch (e) { toast.error(e.message || '保存逐镜审核结论失败'); }
+    finally { setSavingShotReview(''); }
+  }
+
+  async function runProductionCheck() {
+    setCheckingProduction(true);
+    try {
+      const result = await api.post('/api/projects/' + projectId + '/production/validate', {
+        ...(chapterTitle ? { shot_ids: shown.map((shot) => shot.id) } : {}),
+        model: '',
+        ...(productionLock?.id ? { lock_id: productionLock.id } : {}),
+      });
+      setProductionCheck(result);
+      if (result.summary?.readyForProduction) toast.success('生产预检通过：当前分镜与资产引用无 P0 问题');
+      else toast.warn('生产预检发现 ' + (result.summary?.failed || 0) + ' 条分镜问题、' + (result.summary?.assetLockErrors || 0) + ' 条资产问题');
+    } catch (e) {
+      toast.error(e.message || '生产预检失败');
+    } finally {
+      setCheckingProduction(false);
+    }
+  }
 
   async function regen(shotId, render = true, append = false) {
     if (submitting) return;
@@ -520,6 +612,118 @@ export default function ShotsPage({ projectId, chapters = [], cursorId, onCursor
           ) : null
         }
       />
+
+      <div className="panel flex flex-wrap items-center justify-between gap-3 px-3 py-2.5">
+        <div className="min-w-0">
+          <div className="text-[12px] font-medium text-[var(--fg-2)]">漫剧生产预检</div>
+          <p className="m-0 mt-0.5 text-[10.5px] text-[var(--fg-4)]">
+            检查资产引用、分镜时长与画面内容；{productionLock ? '当前使用锁定资产版本 v' + productionLock.version : '尚未建立持久化资产版本，将使用实时快照'}。
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {!readOnly && canEdit ? (
+            <Button variant="secondary" size="sm" disabled={savingProductionLock} onClick={saveProductionLock}>
+              {savingProductionLock ? '保存中…' : '锁定当前资产版本'}
+            </Button>
+          ) : null}
+          <Button variant="primary" size="sm" disabled={checkingProduction || !shown.length} onClick={runProductionCheck}>
+            <Clapperboard size={12} /> {checkingProduction ? '检查中…' : '运行生产预检'}
+          </Button>
+          <Button variant="secondary" size="sm" disabled={checkingProductionImpact || productionLocks.length < 2} onClick={runProductionImpact} title={productionLocks.length < 2 ? '至少保存两个资产版本后才能比较' : '比较最新两个资产锁定版本'}>
+            {checkingProductionImpact ? '分析中…' : '分析资产变更影响'}
+          </Button>
+        </div>
+      </div>
+      {productionCheck ? (
+        <div className="panel flex flex-col gap-3 p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone={productionCheck.summary?.readyForProduction ? 'success' : 'danger'}>
+              {productionCheck.summary?.readyForProduction ? '预检通过' : '需要处理'}
+            </Badge>
+            <Badge tone="neutral">通过 {productionCheck.summary?.passed || 0}/{productionCheck.summary?.total || 0} 镜</Badge>
+            <Badge tone={productionCheck.summary?.failed ? 'danger' : 'neutral'}>问题分镜 {productionCheck.summary?.failed || 0}</Badge>
+            <Badge tone={productionCheck.summary?.assetLockErrors ? 'danger' : 'neutral'}>资产问题 {productionCheck.summary?.assetLockErrors || 0}</Badge>
+          </div>
+          {(productionCheck.asset_lock_errors || []).map((error, index) => (
+            <p key={'asset-' + index} className="m-0 text-[11px] text-[var(--danger)]">{error.message}</p>
+          ))}
+          {(productionCheck.results || []).filter((item) => !item.validation.valid).map((item) => (
+            <div key={item.shotId} className="rounded-lg border border-[var(--line)] p-2.5">
+              <div className="mb-1 text-[11px] font-medium text-[var(--fg-2)]">第 {item.idx ?? '?'} 镜 · {item.shotId}</div>
+              {item.validation.errors.map((error, index) => (
+                <p key={index} className="m-0 mt-1 text-[10.5px] text-[var(--danger)]">{error.message}</p>
+              ))}
+            </div>
+          ))}
+          <details className="text-[11px]">
+            <summary className="cursor-pointer text-[var(--accent)]">查看七段式提示词预览</summary>
+            <div className="mt-2 flex flex-col gap-2">
+              {(productionCheck.results || []).map((item) => (
+                <div key={'prompt-' + item.shotId} className="rounded-lg border border-[var(--line)] p-2.5">
+                  <div className="mb-1 font-medium text-[var(--fg-2)]">第 {item.idx ?? '?'} 镜</div>
+                  <pre className="m-0 whitespace-pre-wrap text-[10.5px] leading-relaxed text-[var(--fg-3)]">{item.compiled?.prompt || '（无可编译内容）'}</pre>
+                </div>
+              ))}
+            </div>
+          </details>
+          <p className="m-0 text-[10px] text-[var(--fg-4)]">{productionCheck.asset_lock_id ? '本报告使用持久化资产版本 v' + productionCheck.asset_lock_version + '。' : '本报告使用本次请求生成的实时资产快照。'} 不会自动修改现有视频提示词。</p>
+        </div>
+      ) : null}
+
+      {productionImpact ? (
+        <div className="panel flex flex-col gap-3 p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone="neutral">v{productionImpact.from?.version} → v{productionImpact.to?.version}</Badge>
+            <Badge tone="neutral">资产新增 {productionImpact.diff?.summary?.added || 0}</Badge>
+            <Badge tone="neutral">资产修改 {productionImpact.diff?.summary?.modified || 0}</Badge>
+            <Badge tone={productionImpact.diff?.summary?.removed ? 'danger' : 'neutral'}>资产删除 {productionImpact.diff?.summary?.removed || 0}</Badge>
+            <Badge tone={productionImpact.summary?.affectedShots ? 'warning' : 'success'}>受影响 {productionImpact.summary?.affectedShots || 0} 镜</Badge>
+            <Badge tone={productionImpact.summary?.blockingShots ? 'danger' : 'neutral'}>阻断 {productionImpact.summary?.blockingShots || 0} 镜</Badge>
+          </div>
+          {(productionImpact.diff?.changes || []).length ? (
+            <div className="flex flex-col gap-1.5">
+              <div className="text-[11px] font-medium text-[var(--fg-2)]">资产变更</div>
+              {productionImpact.diff.changes.map((change) => (
+                <div key={change.group + ':' + change.assetId} className="rounded-lg border border-[var(--line)] px-2.5 py-2 text-[10.5px]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone={change.type === 'removed' ? 'danger' : change.type === 'modified' ? 'warning' : 'neutral'}>
+                      {change.type === 'removed' ? '已删除' : change.type === 'modified' ? '已修改' : '新增'}
+                    </Badge>
+                    <span className="font-medium text-[var(--fg-2)]">{change.category} · {change.nameAfter || change.nameBefore || change.assetId}</span>
+                  </div>
+                  {change.changedFields?.length ? <p className="m-0 mt-1 text-[var(--fg-4)]">变化字段：{change.changedFields.join('、')}</p> : null}
+                </div>
+              ))}
+            </div>
+          ) : <p className="m-0 text-[11px] text-[var(--fg-3)]">两个版本的资产内容一致。</p>}
+          {(productionImpact.impacts || []).length ? (
+            <div className="flex flex-col gap-1.5">
+              <div className="text-[11px] font-medium text-[var(--fg-2)]">受影响分镜</div>
+              {productionImpact.impacts.map((impact) => (
+                <div key={impact.shotId} className="rounded-lg border border-[var(--line)] px-2.5 py-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-medium text-[var(--fg-2)]">第 {impact.idx ?? '?'} 镜</span>
+                    <Badge tone={impact.blocking ? 'danger' : 'warning'}>{impact.blocking ? '阻断 · 资产已删除' : '需要重新审核'}</Badge>
+                  </div>
+                  {impact.changes.map((change) => (
+                    <p key={change.assetId} className="m-0 mt-1 text-[10.5px] text-[var(--fg-3)]">
+                      {change.category}：{change.nameAfter || change.nameBefore || change.assetId}
+                      {change.type === 'removed' ? '（锁定资产已删除）' : change.changedFields?.length ? ' · ' + change.changedFields.join('、') : ''}
+                    </p>
+                  ))}
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    {productionReviews[impact.shotId] ? <Badge tone={productionReviews[impact.shotId].decision === 'approved' ? 'success' : 'warning'}>{productionReviews[impact.shotId].decision === 'approved' ? '该版本已审核通过' : '该版本需修改'}</Badge> : <Badge tone="warning">该版本待复核</Badge>}
+                    <Button size="sm" variant="secondary" disabled={savingShotReview === impact.shotId || impact.blocking} onClick={() => submitProductionReview(impact.shotId, 'approved')}>审核通过</Button>
+                    <Button size="sm" variant="ghost" disabled={savingShotReview === impact.shotId} onClick={() => submitProductionReview(impact.shotId, 'needs_changes')}>标记需修改</Button>
+                  </div>
+                  {productionReviews[impact.shotId]?.note ? <p className="m-0 mt-1 text-[10px] text-[var(--fg-4)]">备注：{productionReviews[impact.shotId].note}</p> : null}
+                </div>
+              ))}
+            </div>
+          ) : null}
+          <p className="m-0 text-[10px] text-[var(--fg-4)]">分析只标记影响范围，不会自动修改分镜、提示词或提交重新生成任务。</p>
+        </div>
+      ) : null}
 
       <div className="panel flex flex-wrap items-center gap-3 px-3 py-2.5">
         <span className="text-[11px] text-[var(--fg-3)]">章节</span>
